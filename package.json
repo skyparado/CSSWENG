@@ -16,8 +16,8 @@
     "dev:frontend": "npm run dev --workspace frontend",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
-    "db:seed:demo": "tsx prisma/demoSeed.ts",
-    "db:reseed": "npm prisma migrate deploy && tsx prisma/demoSeed.ts",
+    "db:seed:demo": "npm run db:seed:demo --workspace backend",
+    "db:reseed": "bash scripts/rebuild-demo-db.sh",
     "test:e2e": "playwright test"
   },
   "engines": {
