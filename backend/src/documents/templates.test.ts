@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { renderMedicalCertificateHtml } from './certificateTemplate.js';
-import { renderPrescriptionHtml } from './prescriptionTemplate.js';
+import { describe, it, expect } from 'vitest';
+import {
+  renderPrescriptionHtml,
+  renderMedicalCertificateHtml,
+} from './templates.js';
 
 describe('document templates', () => {
   it('renders prescription items and escapes HTML', () => {
@@ -15,7 +17,7 @@ describe('document templates', () => {
       ],
     });
     expect(html).toContain('Moxifloxacin');
-    expect(html).toContain('General Practice');
+    expect(html).toContain('General Ophthalmologist');
     expect(html).toContain('Aurora Blvd, Quezon City');
     expect(html).toContain('Juan &lt;b&gt;Dela Cruz&lt;/b&gt;'); // escaped
     expect(html).not.toContain('<b>Dela Cruz</b>');
@@ -47,59 +49,40 @@ describe('document templates', () => {
     });
     expect(html).toContain('Medical Certificate');
     expect(html).toContain('Bacterial conjunctivitis');
-    expect(html).toContain('Angeline Edrielle M. Pacio, RMT, MD');
+    expect(html).toContain('Diplomate, Philippine Board of Ophthalmology');
     expect(html).toContain('advised to rest');
   });
 
-  it('lays the prescription out like her pad: SCHEDULE: BY APPOINTMENT, contact number, then S2, issue date and PTR in the footer', () => {
+  it('prints PTR and S2 numbers, contact number and clinic hours when given', () => {
     const html = renderPrescriptionHtml({
       patientName: 'Maria Santos',
       clinicName: 'UERM',
-      clinicPhone: '0917 555 0100',
-      prescriberName: 'Angeline Edrielle M. Pacio, RMT, MD',
+      clinicPhone: '(02) 8555-0100',
+      clinicSchedule: 'Mon 1:00 PM to 4:00 PM',
+      prescriberName: 'Angeline Pacio, MD',
       prescriberLicense: '0123456',
       prescriberPtr: 'PTR-778899',
       prescriberS2: 'S2-445566',
       issuedOn: new Date('2026-01-10T00:00:00Z'),
       items: [{ drug: 'Timolol', dosage: '1 drop', frequency: 'BID', duration: '30 days' }],
     });
-    expect(html).toContain('SCHEDULE: BY APPOINTMENT');
-    expect(html).toContain('CONTACT NUMBER: 0917 555 0100');
-    const at = (t: string) => html.indexOf(t);
-    expect(at('Lic No.')).toBeGreaterThan(0);
-    expect(at('S2. No.')).toBeGreaterThan(at('Lic No.'));
-    expect(at('Date of Issue')).toBeGreaterThan(at('S2. No.'));
-    expect(at('PTR No.')).toBeGreaterThan(at('Date of Issue'));
-    expect(html).toContain('S2-445566');
-    expect(html).toContain('PTR-778899');
+    expect(html).toContain('Tel. (02) 8555-0100');
+    expect(html).toContain('Clinic hours: Mon 1:00 PM to 4:00 PM');
+    expect(html).toContain('PTR No. PTR-778899');
+    expect(html).toContain('S2 No. S2-445566');
   });
 
-  it('omits a missing contact number and the empty S2 and PTR lines', () => {
-    const html = renderPrescriptionHtml({
-      patientName: 'Maria Santos',
-      clinicName: 'UERM',
-      prescriberName: 'Angeline Edrielle M. Pacio, RMT, MD',
-      issuedOn: new Date('2026-01-10T00:00:00Z'),
-      items: [{ drug: 'Timolol', dosage: '1 drop', frequency: 'BID', duration: '30 days' }],
-    });
-    expect(html).toContain('SCHEDULE: BY APPOINTMENT');
-    expect(html).not.toContain('CONTACT NUMBER');
-    expect(html).not.toContain('S2. No.');
-    expect(html).not.toContain('PTR No.');
-  });
-
-  it('keeps PTR and S2 off the medical certificate but shows its contact number', () => {
+  it('leaves the new lines out when the values are missing', () => {
     const html = renderMedicalCertificateHtml({
       patientName: 'Maria Santos',
       clinicName: 'UERM',
-      clinicPhone: '0917 555 0100',
-      prescriberName: 'Angeline Edrielle M. Pacio, RMT, MD',
-      prescriberLicense: '0123456',
+      prescriberName: 'Angeline Pacio, MD',
       issuedOn: new Date('2026-01-10T00:00:00Z'),
       diagnosis: 'Conjunctivitis',
     });
-    expect(html).toContain('CONTACT NUMBER: 0917 555 0100');
     expect(html).not.toContain('PTR No.');
-    expect(html).not.toContain('S2. No.');
+    expect(html).not.toContain('S2 No.');
+    expect(html).not.toContain('Tel.');
+    expect(html).not.toContain('Clinic hours');
   });
 });

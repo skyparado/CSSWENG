@@ -80,7 +80,7 @@ describe('runBackup', () => {
       now: () => new Date('2026-11-09T02:00:00Z'),
     });
 
-    const put = send.mock.calls.map((c) => c[0]).find((cmd) => cmd.constructor.name === 'PutObjectCommand');
+    const put = send.mock.calls.map((c) => c[0]).find((cmd) => cmd.constructor.name === 'PutObjectCommand' && cmd.input.Key.startsWith('db/'));
     expect(put.input.Key).toBe('db/2026-11-09/emr-2026-11-09T02-00-00-000Z.dump.enc');
     // The configured backup bucket (clinic-backups unless BACKUP_S3_BUCKET is set in .env).
     expect(put.input.Bucket).toBe(env.BACKUP_S3_BUCKET);
