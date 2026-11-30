@@ -69,6 +69,8 @@ export const AuditActions = {
 
   // Demo data (src/demo/seedDemo.ts)
   DEMO_DATA_SEEDED: 'DEMO_DATA_SEEDED',
+  // Demo doctor and secretary (src/demo/provisionAccounts.ts)
+  DEMO_ACCOUNT_PROVISIONED: 'DEMO_ACCOUNT_PROVISIONED',
 
   // Reports (SDD 5.2: every view and export is audited)
   REPORT_VIEWED: 'REPORT_VIEWED',

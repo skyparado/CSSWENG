@@ -3,6 +3,7 @@ import { prisma } from '../prisma.js';
 import { badRequest, notFound } from '../http.js';
 import { assertPasswordAcceptable, nextPasswordHistory } from '../auth/passwordPolicy.js';
 import { hashPassword, verifyPassword } from '../auth/auth.service.js';
+import { isDevSeedIdentity, isProductionRuntime } from '../auth/devSeedIdentities.js';
 import type {
   AdminUser,
   UserCreate,
@@ -96,6 +97,12 @@ export async function createUser(
   input: UserCreate,
   actingDoctorId?: string,
 ): Promise<AdminUser> {
+  // A development seed identity is refused at sign-in in production, so an
+  // account made with one could never be used. Say so now instead.
+  if (isProductionRuntime() && isDevSeedIdentity(input)) {
+    throw badRequest('That username or email is reserved for local development. Choose another.');
+  }
+
   const existingEmail = await prisma.user.findUnique({ where: { email: input.email } });
   if (existingEmail) throw badRequest('A user with that email already exists');
 

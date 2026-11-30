@@ -12,14 +12,14 @@ For whoever takes over the system. Two setups: the public demo site on Render, a
 | File storage (PDFs, images, signatures, backups) | Any S3-compatible bucket you own (R2, S3) | `s3mock` in docker compose |
 | Email | A free SMTP account | Mailpit (http://localhost:8025) |
 
-The Blueprint in `render.yaml` creates the first three. The container start command (`npm run start:render`) applies database migrations, loads the demo data if `DEMO_SEED=true`, then starts the server.
+The Blueprint in `render.yaml` creates the first three. The container start command (`npm run start:render`) applies database migrations, provisions the demo doctor and secretary if their temporary `DEMO_DOCTOR_*` / `DEMO_SECRETARY_*` secrets are set, loads the demo data if `DEMO_SEED=true`, then starts the server. Neither step prints a password, and neither can stop the server from starting.
 
 ## 2. Render: first deployment
 
 1. Render dashboard > New > Blueprint > pick this repository and the branch to deploy (`main` after the final merge).
 2. Render asks for every value marked `sync: false` in `render.yaml`. Fill them in as in section 3.
 3. Wait for the first deploy. Open `https://<service>.onrender.com/health/ready`. It must return `{"status":"ready"}`.
-4. Open the service logs and find the block "Demo accounts". Those passwords are printed only once. Save them.
+4. Provision the demo doctor and secretary: follow DEV4-DEMO.md, "Demo accounts". No password is ever printed in the logs.
 5. Set `CORS_ORIGIN` and `PUBLIC_BASE_URL` to the site URL if you left them empty, then redeploy.
 
 ## 3. Secrets to set on Render
@@ -37,6 +37,7 @@ Service `clinic-emr` > Environment. Generate each key once, keep a copy somewher
 | `SMTP_URL`, `EMAIL_FROM` | From the SMTP account (section 5). |
 | `CORS_ORIGIN`, `PUBLIC_BASE_URL` | The site URL, no trailing slash. |
 | `DEMO_SEED` | `true` for the demo site. Remove it (or set `false`) for a real clinic. |
+| `DEMO_DOCTOR_*`, `DEMO_SECRETARY_*` | Temporary. Added by hand only to provision the two demo accounts, then removed (DEV4-DEMO.md, "Demo accounts"). Not in `render.yaml` on purpose. |
 
 ## 4. Health check and the Uptime workflow
 
@@ -64,7 +65,7 @@ Render's free PostgreSQL expires 30 days after it is created ([Render changelog]
       ```
       DATABASE_URL="<EXTERNAL connection string of the new database>" ./scripts/rebuild-demo-db.sh
       ```
-      Type `RESET` when asked. The script empties the database, applies all migrations and loads the demo data. The new demo passwords are printed once.
+      Export the six `DEMO_DOCTOR_*` / `DEMO_SECRETARY_*` variables first (DEV4-DEMO.md, "Demo accounts"). Type `RESET` when asked. The script empties the database, applies all migrations, provisions the two demo accounts and loads the demo data. No password is printed. Unset the variables afterwards.
    3. Redeploy the service and check `/health/ready`.
 4. For a real clinic, do not use the free plan. Upgrade the database to a paid plan, which does not expire, and keep the nightly backups on.
 
@@ -72,7 +73,7 @@ Render's free PostgreSQL expires 30 days after it is created ([Render changelog]
 
 `npm run db:seed:demo --workspace backend` loads 13 sample patients, each different in age, diagnosis and visit history: several visits with signed notes, lab results across visits (including the S08 comparison), sample images, medications with allergy alert cases, follow-ups that are overdue, due soon, later and closed, and a mix of patients with and without upcoming appointments.
 
-- It creates two staff accounts with random passwords printed once. It never creates an account with a known password (unlike `npm run db:seed`, which is for local development only and refuses to run in production).
+- It creates no account that can sign in and prints no password. It attaches the data to the provisioned demo doctor and secretary (DEV4-DEMO.md, "Demo accounts") and gives the secretary the three demo clinics. Until they exist it does nothing and the site starts normally. `npm run db:seed` is for local development only: it refuses to run in production, on Render or against any non-local database, and its accounts are refused at sign-in in production.
 - It refuses to run on a database that already holds real patients, and does nothing if the demo data is already there, so it is safe on every restart.
 - Signed notes and lab results cannot be edited or deleted by design, so the demo cannot be re-run in place. To start over, run `scripts/rebuild-demo-db.sh`.
 
@@ -84,7 +85,8 @@ docker compose up -d                       # postgres, redis, s3mock, mailpit
 cp backend/.env.example backend/.env       # then fill in the three keys (see .env.example)
 npm run prisma:migrate:deploy --workspace backend
 npm run db:seed --workspace backend        # dev accounts (known passwords, local only)
-# or: npm run db:seed:demo --workspace backend   # the demo dataset instead
+# or the demo dataset instead: export the DEMO_DOCTOR_* / DEMO_SECRETARY_* variables, then
+#   npm run db:provision-demo --workspace backend && npm run db:seed:demo --workspace backend
 npm run dev
 ```
 
