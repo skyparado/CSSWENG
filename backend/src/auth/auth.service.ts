@@ -2,6 +2,7 @@ import argon2 from 'argon2';
 import type { User } from '@prisma/client';
 import { prisma } from '../prisma.js';
 import { HttpError } from '../http.js';
+import { isDevSeedIdentity, isProductionRuntime } from './devSeedIdentities.js';
 
 /**
  * Lockout policy per SRS 7.2 (updated per QA 1 feedback):
@@ -59,9 +60,13 @@ export class InvalidCredentialsError extends HttpError {
   }
 }
 
-export function isDevelopmentAccount(email: string) {
-  return (process.env.NODE_ENV === 'production' || process.env.RENDER === 'true') &&
-    ['doctor@pacio.clinic.local', 'secretary@pacio.clinic.local', 'applicant@pacio.clinic.local'].includes(email.toLowerCase());
+/**
+ * True for a development seed account (prisma/seed.ts) on a production
+ * runtime. Those passwords are published in the repository, so the account is
+ * refused at sign-in, at MFA and on every request, however it got there.
+ */
+export function isDevelopmentAccount(account: { email: string; username?: string | null }) {
+  return isProductionRuntime() && isDevSeedIdentity(account);
 }
 
 /** Hash a plaintext password with argon2id (explicit, not relying on defaults). */
@@ -115,7 +120,7 @@ export async function authenticate(
 
   // Non-ACTIVE: PENDING, LOCKED, REVOKED, REJECTED all return the same error.
   // Still run the real verify so timing matches the ACTIVE+wrong-password path.
-  if (user.status !== 'ACTIVE' || isDevelopmentAccount(user.email)) {
+  if (user.status !== 'ACTIVE' || isDevelopmentAccount(user)) {
     await argon2.verify(user.passwordHash, password).catch(() => undefined);
     throw new InvalidCredentialsError({
       attemptsRemaining: null,

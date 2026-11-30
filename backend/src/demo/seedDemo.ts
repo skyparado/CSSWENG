@@ -1,4 +1,4 @@
-import { randomInt } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import argon2 from 'argon2';
 import type { Prisma } from '@prisma/client';
 import {
@@ -18,14 +18,17 @@ import { recordAudit, SYSTEM_ACTOR } from '../audit/record.js';
 import { AuditActions } from '../audit/actions.js';
 import { DEMO_PATIENTS, type ClinicKey, type DemoPatient } from './demoData.js';
 import { samplePng } from './sampleImages.js';
+import { CLINICS } from './demoClinics.js';
+import { isDevSeedIdentity } from '../auth/devSeedIdentities.js';
 
 /**
- * Demo seed. Loads a clinic, two demo staff accounts and a set of sample
- * patients with visits, signed notes, lab results, images, medications and
- * follow-ups, so every screen has something to show on a fresh database.
+ * Demo seed (DEMO_SEED=true). Loads three clinics and a set of sample patients
+ * with visits, signed notes, lab results, images, medications and follow-ups,
+ * so every screen has something to show on a fresh database.
  *
- * Unlike the dev seed (prisma/seed.ts) it creates NO account with a known
- * password: each run invents new random passwords and prints them once.
+ * It creates NO account that can sign in and prints NO password. The data is
+ * attached to the doctor and secretary provisioned by provisionAccounts.ts,
+ * which must exist first; until then the seed does nothing (see findDemoStaff).
  *
  * It writes through the same encryption, hashing and locking rules as the API
  * (encrypted fields, signature hashes, database triggers), and it refuses to
@@ -36,35 +39,6 @@ import { samplePng } from './sampleImages.js';
  * database (scripts/rebuild-demo-db.sh) instead of trying to re-run it.
  */
 
-const CLINICS: Record<ClinicKey, { id: string; name: string; address: string; phone: string; hours: Array<{ dayOfWeek: number; openTime: string; closeTime: string }> }> = {
-  uerm: {
-    id: 'seed-clinic-uerm',
-    name: 'UERM',
-    address: 'Rm 302, Aurora Blvd, Quezon City',
-    phone: '(02) 8555-0100',
-    hours: [
-      { dayOfWeek: 1, openTime: '13:00', closeTime: '16:00' },
-      { dayOfWeek: 4, openTime: '10:00', closeTime: '12:00' },
-    ],
-  },
-  tamesis: {
-    id: 'seed-clinic-tamesis',
-    name: 'Clinica Tamesis',
-    address: 'UDMC, Sampaloc',
-    phone: '(02) 8555-0200',
-    hours: [{ dayOfWeek: 3, openTime: '13:00', closeTime: '16:00' }],
-  },
-  happy: {
-    id: 'seed-clinic-happy-eyes',
-    name: 'Happy Eyes',
-    address: 'Doña Soledad Ave, Parañaque',
-    phone: '(02) 8555-0300',
-    hours: [
-      { dayOfWeek: 5, openTime: '13:00', closeTime: '16:00' },
-      { dayOfWeek: 6, openTime: '13:00', closeTime: '16:00' },
-    ],
-  },
-};
 
 const DEMO_PREFIX = 'demo-';
 const DOCTOR_NAME = 'Dr. Angeline Pacio';
@@ -82,39 +56,54 @@ const minutes = (d: Date, m: number) => new Date(d.getTime() + m * 60_000);
 const earlier = (a: Date, b: Date) => (a < b ? a : b);
 
 // ---- accounts ---------------------------------------------------------------
+//
+// The demo seed creates NO account that can sign in, and prints no password.
+// The doctor and secretary are provisioned first (src/demo/provisionAccounts.ts)
+// with temporary passwords the operator chose, a forced password change and
+// MFA enrollment at first sign-in. The data is attached to those accounts.
 
-/** 20 characters with an upper-case letter, a lower-case letter, a digit and a symbol. */
-function randomPassword(): string {
-  const pools = ['ABCDEFGHJKLMNPQRSTUVWXYZ', 'abcdefghijkmnpqrstuvwxyz', '23456789', '!#$%*+-=?@'];
-  const all = pools.join('');
-  const chars = pools.map((p) => p[randomInt(p.length)] as string);
-  while (chars.length < 20) chars.push(all[randomInt(all.length)] as string);
-  for (let i = chars.length - 1; i > 0; i--) {
-    const j = randomInt(i + 1);
-    [chars[i], chars[j]] = [chars[j] as string, chars[i] as string];
+/** A PENDING applicant for the S18 approval queue. It cannot sign in. */
+const APPLICANT = {
+  username: 'demo.applicant',
+  email: 'demo.applicant@pacio.clinic.local',
+  fullName: 'Demo Applicant',
+  role: 'SECRETARY' as const,
+  requestedRole: 'DOCTOR' as const,
+};
+
+/** Thrown when there is no provisioned doctor and secretary to attach the data to. */
+export class DemoStaffMissingError extends Error {}
+
+/**
+ * The doctor and secretary the demo data belongs to: the ones named by
+ * DEMO_DOCTOR_USERNAME / DEMO_SECRETARY_USERNAME when set, otherwise the
+ * oldest active account of each role. Development seed identities never count.
+ */
+export async function findDemoStaff(env: NodeJS.ProcessEnv = process.env): Promise<{ doctorId: string; secretaryId: string }> {
+  const pick = async (role: 'DOCTOR' | 'SECRETARY', username: string | undefined) => {
+    const rows = await prisma.user.findMany({
+      where: { role, status: 'ACTIVE', ...(username ? { username: username.trim().toLowerCase() } : {}) },
+      select: { id: true, username: true, email: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    return rows.find((u) => !isDevSeedIdentity(u))?.id;
+  };
+  const doctorId = await pick('DOCTOR', env.DEMO_DOCTOR_USERNAME);
+  const secretaryId = await pick('SECRETARY', env.DEMO_SECRETARY_USERNAME);
+  if (!doctorId || !secretaryId) {
+    throw new DemoStaffMissingError(
+      'No active demo doctor and secretary yet, so the demo data was not loaded. ' +
+        'Provision them first (see DEV4-DEMO.md, "Demo accounts"); the data loads on the next start.',
+    );
   }
-  return chars.join('');
+  return { doctorId, secretaryId };
 }
-
-interface Account {
-  username: string;
-  email: string;
-  fullName: string;
-  role: 'DOCTOR' | 'SECRETARY';
-  status: 'ACTIVE' | 'PENDING';
-  requestedRole?: 'DOCTOR' | 'SECRETARY';
-}
-
-const ACCOUNTS: Account[] = [
-  { username: 'demo.doctor', email: 'demo.doctor@pacio.clinic.local', fullName: DOCTOR_NAME, role: 'DOCTOR', status: 'ACTIVE' },
-  { username: 'demo.frontdesk', email: 'demo.frontdesk@pacio.clinic.local', fullName: 'Demo Front Desk', role: 'SECRETARY', status: 'ACTIVE' },
-  { username: 'demo.applicant', email: 'demo.applicant@pacio.clinic.local', fullName: 'Demo Applicant', role: 'SECRETARY', status: 'PENDING', requestedRole: 'DOCTOR' },
-];
 
 // ---- the seed ---------------------------------------------------------------
 
 export interface SeedSummary {
-  credentials: Array<{ username: string; password: string | null; note: string }>;
+  /** Username of the PENDING applicant created by this run, if any. Never a password. */
+  pendingApplicant: string | null;
   patients: number;
   encounters: number;
   signedNotes: number;
@@ -133,6 +122,8 @@ export async function seedDemo(log: (msg: string) => void = console.log): Promis
   if (await prisma.patient.findFirst({ where: { id: { startsWith: DEMO_PREFIX } }, select: { id: true } })) {
     return 'already-seeded';
   }
+  // Before writing anything: the data needs provisioned staff to belong to.
+  const staff = await findDemoStaff();
   const realPatients = await prisma.patient.count({
     where: { NOT: [{ id: { startsWith: DEMO_PREFIX } }, { id: { startsWith: 'seed-' } }] },
   });
@@ -143,7 +134,7 @@ export async function seedDemo(log: (msg: string) => void = console.log): Promis
   }
 
   const summary: SeedSummary = {
-    credentials: [],
+    pendingApplicant: null,
     patients: 0,
     encounters: 0,
     signedNotes: 0,
@@ -170,46 +161,28 @@ export async function seedDemo(log: (msg: string) => void = console.log): Promis
     }
   }
 
-  // ---- accounts: random passwords, created only if missing ------------------
-  const users: Record<string, { id: string }> = {};
-  for (const a of ACCOUNTS) {
-    const found = await prisma.user.findUnique({ where: { username: a.username }, select: { id: true } });
-    if (found) {
-      users[a.username] = found;
-      summary.credentials.push({ username: a.username, password: null, note: 'already existed, password unchanged' });
-      continue;
-    }
-    const password = randomPassword();
-    const created = await prisma.user.create({
+  // ---- accounts: the provisioned staff, plus a PENDING applicant ------------
+  const { doctorId, secretaryId } = staff;
+  const doctor = { id: doctorId };
+  const secretary = { id: secretaryId };
+  if (!(await prisma.user.findFirst({ where: { OR: [{ username: APPLICANT.username }, { email: APPLICANT.email }] }, select: { id: true } }))) {
+    await prisma.user.create({
       data: {
-        username: a.username,
-        email: a.email,
-        fullName: a.fullName,
-        passwordHash: await argon2.hash(password, { type: argon2.argon2id }),
-        role: a.role,
-        status: a.status,
-        requestedRole: a.requestedRole ?? a.role,
+        ...APPLICANT,
+        status: 'PENDING',
+        // Random and never shown: the applicant cannot sign in. If approved, the
+        // doctor sets a temporary password for her in S18.
+        passwordHash: await argon2.hash(randomBytes(32).toString('base64url'), { type: argon2.argon2id }),
       },
-      select: { id: true },
     });
-    users[a.username] = created;
-    summary.credentials.push({
-      username: a.username,
-      password,
-      note: a.status === 'PENDING' ? 'PENDING: appears in the approval queue (S18)' : a.role,
-    });
+    summary.pendingApplicant = APPLICANT.username;
   }
-  const doctor = users['demo.doctor'] as { id: string };
-  const secretary = users['demo.frontdesk'] as { id: string };
   const now = new Date();
-  await prisma.user.updateMany({
-    where: { id: doctor.id, approvedById: null },
-    data: { approvedById: doctor.id, approvedAt: now },
-  });
   await prisma.user.updateMany({
     where: { id: secretary.id, approvedById: null },
     data: { approvedById: doctor.id, approvedAt: now },
   });
+  // The demo patients live in all three clinics, so both staff need all three.
   await prisma.userClinic.createMany({
     data: Object.values(CLINICS).flatMap((c) => [
       { userId: secretary.id, clinicId: c.id },
@@ -628,8 +601,6 @@ export function printSummary(s: SeedSummary, log: (msg: string) => void = consol
   log('  allergy / safety alert cases:');
   for (const c of s.alertCases) log(`    - ${c}`);
   log('');
-  log('Demo accounts. These passwords are shown ONLY NOW. Save them; they are not stored anywhere readable.');
-  for (const c of s.credentials) {
-    log(`  ${c.username.padEnd(16)} ${c.password ?? '(unchanged)'.padEnd(20)}  ${c.note}`);
-  }
+  // No credentials here: the demo seed never creates an account that can sign in.
+  if (s.pendingApplicant) log(`  ${s.pendingApplicant} is waiting in the S18 approval queue (cannot sign in).`);
 }

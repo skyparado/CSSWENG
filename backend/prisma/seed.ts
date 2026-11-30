@@ -2,6 +2,7 @@ import { PrismaClient, type Prisma } from '@prisma/client';
 import 'dotenv/config';
 import { toDbData } from '../src/patients/patient.mapper.js';
 import argon2 from 'argon2';
+import { devSeedRefusal } from '../src/auth/devSeedIdentities.js';
 
 const prisma = new PrismaClient();
 
@@ -11,7 +12,10 @@ const prisma = new PrismaClient();
  *
  * The staff passwords here are only for local dev. Running this in production
  * would create well-known accounts with known passwords, so the seed refuses
- * to run when NODE_ENV === 'production' (QA 9).
+ * to run in production, on Render, or against any database that is not on
+ * this computer, a docker compose service or CI (QA 9). Even if these accounts
+ * reach a production database anyway, the server refuses them at sign-in
+ * (src/auth/devSeedIdentities.ts).
  */
 const CLINICS = [
   {
@@ -43,12 +47,10 @@ const CLINICS = [
 async function main() {
   // Safety rail: this seed creates accounts with publicly-known passwords
   // and intentionally resets dev state. It must never touch a production DB.
-  if (process.env.NODE_ENV === 'production' || process.env.RENDER === 'true') {
+  const refusal = devSeedRefusal();
+  if (refusal) {
     // eslint-disable-next-line no-console
-    console.error(
-      'Refusing to run seed: NODE_ENV is production. ' +
-        'Seed creates accounts with known dev passwords and is not safe for prod.',
-    );
+    console.error(`Refusing to run the development seed: ${refusal}`);
     process.exit(1);
   }
 
@@ -166,11 +168,9 @@ async function main() {
 
   // eslint-disable-next-line no-console
   console.log('Seeded clinics, schedules, patient, and auth users.');
+  // Usernames only: the local passwords are in this file, and logs get copied around.
   // eslint-disable-next-line no-console
-  console.log(`  ${doctorUsername} / ${doctorPassword}`);
-  // eslint-disable-next-line no-console
-  console.log(`  ${secretaryUsername} / ${secretaryPassword}`);
-  console.log(`  ${applicantUsername} / ${applicantPassword} (PENDING, awaiting approval)`);
+  console.log(`  ${doctorUsername} (doctor), ${secretaryUsername} (secretary), ${applicantUsername} (PENDING). Passwords: backend/prisma/seed.ts`);
 }
 
 main()

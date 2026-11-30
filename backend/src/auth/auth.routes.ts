@@ -119,7 +119,7 @@ authRouter.post('/mfa', loginRateLimiter, validate(z.object({ code: z.string().r
   const expired = () => new HttpError(401, 'Sign in again to request a new verification code');
   if (!pending || pending.expiresAt <= Date.now()) throw expired();
   const user = await prisma.user.findUnique({ where: { id: pending.userId } });
-  if (!user || user.status !== 'ACTIVE' || user.role !== pending.role || isDevelopmentAccount(user.email) ||
+  if (!user || user.status !== 'ACTIVE' || user.role !== pending.role || isDevelopmentAccount(user) ||
       bindPassword(user.passwordHash) !== pending.passwordBinding) throw expired();
   // A second first-time login must never replace an authenticator already enrolled.
   if (pending.enrollmentSecret && user.mfaSecretEnc) throw expired();

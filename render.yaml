@@ -86,9 +86,13 @@ services:
       - key: BACKUP_S3_SECRET_ACCESS_KEY
         sync: false
 
-      # Loads the sample patients on first start (random passwords, printed once in
-      # the service logs). Does nothing once the data is there. Remove or set to
-      # "false" for a real clinic database. See docs/DEPLOYMENT.md.
+      # Loads the sample patients on first start. It creates no account that can
+      # sign in and prints no password: the data is attached to the demo doctor
+      # and secretary, provisioned first from temporary secrets added by hand in
+      # the dashboard (DEMO_DOCTOR_* / DEMO_SECRETARY_*) and removed right after.
+      # Those secrets are deliberately NOT listed here. Does nothing once the
+      # data is there. Remove or set to "false" for a real clinic database.
+      # See DEV4-DEMO.md, "Demo accounts".
       - key: DEMO_SEED
         value: 'true'
 
