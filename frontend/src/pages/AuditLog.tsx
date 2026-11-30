@@ -21,6 +21,7 @@ const ACTIONS: Array<{ value: string; label: string; group: string }> = [
   { value: 'ACCOUNT_LOCKED', label: 'Account locked', group: 'Access' },
   { value: 'LOGOUT', label: 'Sign-out', group: 'Access' },
   { value: 'ACCESS_REFUSED', label: 'Access refused', group: 'Access' },
+  { value: 'CLINIC_SELECTED', label: 'Clinic changed', group: 'Access' },
   { value: 'USER_CREATED', label: 'Account created', group: 'Accounts' },
   { value: 'USER_UPDATED', label: 'Account updated', group: 'Accounts' },
   { value: 'USER_APPROVED', label: 'Account approved', group: 'Accounts' },
@@ -298,7 +299,8 @@ export default function AuditLog() {
           <p className="muted">No entries match these filters.</p>
         )}
         {data && data.items.length > 0 && (
-          <table className="audit-table">
+          // Scrolls sideways inside the card on a tablet instead of widening the page.
+          <div className="scroll-x"><table className="audit-table">
             <thead>
               <tr>
                 <th>When</th>
@@ -321,7 +323,7 @@ export default function AuditLog() {
                 />
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
         {data && data.total > 0 && (
           <div className="pager">

@@ -50,10 +50,35 @@ const BLANK = {
 
 type Form = typeof BLANK;
 
+/**
+ * Tokens the patient cancelled on this tablet. The app clears sessionStorage
+ * on every tablet handover, so it carries this key over (see App.tsx).
+ */
+export const CANCELLED_TOKENS_KEY = 'intakeCancelledTokens';
+
+function cancelledTokens(): string[] {
+  try {
+    const parsed: unknown = JSON.parse(sessionStorage.getItem(CANCELLED_TOKENS_KEY) ?? '[]');
+    return Array.isArray(parsed) ? parsed.filter((t): t is string => typeof t === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function rememberCancelled(token: string) {
+  const tokens = cancelledTokens().filter((t) => t !== token);
+  // Keep the list short; only the most recent handovers matter.
+  sessionStorage.setItem(CANCELLED_TOKENS_KEY, JSON.stringify([...tokens, token].slice(-20)));
+}
+
 export default function TabletIntake({ token }: { token: string }) {
   const [session, setSession] = useState<IntakeSessionPublic | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [cancelledHere, setCancelledHere] = useState(false);
+  // A token the patient already cancelled here stays closed on this tablet,
+  // even if the server never got the cancel request.
+  const [cancelledHere, setCancelledHere] = useState(() => cancelledTokens().includes(token));
+  const cancelledRef = useRef(cancelledHere);
+  const resending = useRef(false);
   const [step, setStep] = useState<Step>('welcome');
   const [form, setForm] = useState<Form>(BLANK);
   const [fieldError, setFieldError] = useState<string | null>(null);
@@ -68,6 +93,14 @@ export default function TabletIntake({ token }: { token: string }) {
     const check = () => {
       tabletApi.session(token).then(
         (s) => {
+          // Cancelled here but the server still has it open: the cancel
+          // request was lost, so send it again.
+          // Only from the live effect (React StrictMode runs it twice in dev),
+          // and one re-send at a time.
+          if (active && cancelledRef.current && s.status === 'ACTIVE' && !resending.current) {
+            resending.current = true;
+            void tabletApi.cancel(token).catch(() => undefined).finally(() => { resending.current = false; });
+          }
           if (active) {
             setSession(s);
             if (s.status !== 'ACTIVE') setForm(BLANK);
@@ -90,7 +123,8 @@ export default function TabletIntake({ token }: { token: string }) {
   }, [token]);
 
   useEffect(() => {
-    if (session?.status !== 'ACTIVE' || step === 'done') return;
+    // A cancelled form must not keep the session alive with activity pings.
+    if (session?.status !== 'ACTIVE' || step === 'done' || cancelledHere) return;
     const activity = () => {
       if (Date.now() - lastActivity.current < 10000) return;
       lastActivity.current = Date.now();
@@ -102,11 +136,15 @@ export default function TabletIntake({ token }: { token: string }) {
     window.addEventListener('input', activity);
     window.addEventListener('pointerdown', activity);
     return () => { window.removeEventListener('input', activity); window.removeEventListener('pointerdown', activity); };
-  }, [token, session?.status, step]);
+  }, [token, session?.status, step, cancelledHere]);
 
   async function cancel() {
     setForm(BLANK);
+    cancelledRef.current = true;
     setCancelledHere(true);
+    rememberCancelled(token);
+    // If this fails, the status check above sends it again while the server
+    // still reports the session as ACTIVE.
     await tabletApi.cancel(token).catch(() => undefined);
   }
 

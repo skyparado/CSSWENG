@@ -191,7 +191,14 @@ tabletIntakeRouter.post('/tablet/:token/activity', asyncHandler(async (req, res)
 }));
 tabletIntakeRouter.post('/tablet/:token/cancel', asyncHandler(async (req, res) => {
   const session = await getSessionByToken(req.params.token);
-  await cancelSession({ id: session.id, cancelledById: null, userEmail: null, userRole: null });
+  try {
+    await cancelSession({ id: session.id, cancelledById: null, userEmail: null, userRole: null });
+  } catch (err) {
+    // The tablet re-sends a cancel it thinks was lost, so two can race. If the
+    // session already ended up CANCELLED, the patient got what they asked for.
+    const now = await getSessionByToken(req.params.token);
+    if (now.status !== 'CANCELLED') throw err;
+  }
   res.status(204).end();
 }));
 tabletIntakeRouter.get(

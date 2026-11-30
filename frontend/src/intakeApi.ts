@@ -100,10 +100,13 @@ async function call<T>(
   method: string,
   path: string,
   body?: unknown,
-  opts: { trackActivity?: boolean } = {},
+  opts: { trackActivity?: boolean; keepalive?: boolean } = {},
 ): Promise<T> {
   const res = await fetch(path, {
     method,
+    // keepalive lets a request finish even if the page navigates or reloads
+    // straight after it is sent.
+    ...(opts.keepalive ? { keepalive: true } : {}),
     credentials: opts.trackActivity === false ? 'omit' : 'include',
     headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -162,7 +165,7 @@ export const tabletApi = {
   identify: (token: string, form: Pick<IntakePayload, 'firstName' | 'lastName' | 'dateOfBirth' | 'mobileNumber'>) =>
     call<{needsStaff: boolean}>('POST', `/api/tablet-intake/tablet/${encodeURIComponent(token)}/identify`, form, { trackActivity: false }),
   activity: (token: string) => call<void>('POST', `/api/tablet-intake/tablet/${encodeURIComponent(token)}/activity`, undefined, { trackActivity: false }),
-  cancel: (token: string) => call<void>('POST', `/api/tablet-intake/tablet/${encodeURIComponent(token)}/cancel`, undefined, { trackActivity: false }),
+  cancel: (token: string) => call<void>('POST', `/api/tablet-intake/tablet/${encodeURIComponent(token)}/cancel`, undefined, { trackActivity: false, keepalive: true }),
   session: (token: string) =>
     call<IntakeSessionPublic>(
       'GET',

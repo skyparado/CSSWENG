@@ -18,7 +18,8 @@
     "db:down": "docker compose down",
     "db:seed:demo": "npm run db:seed:demo --workspace backend",
     "db:reseed": "bash scripts/rebuild-demo-db.sh",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test --project=chromium",
+    "test:e2e:tablets": "playwright test --project=ipad-safari --project=ipad-safari-landscape --project=android-tablet"
   },
   "engines": {
     "node": ">=20.0.0"

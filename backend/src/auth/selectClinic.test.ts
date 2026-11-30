@@ -4,6 +4,8 @@ import type request from 'supertest';
 import { createApp } from '../app.js';
 import { prisma } from '../prisma.js';
 import { loginAgent } from '../test-utils/authAgent.js';
+import { AuditActions } from '../audit/actions.js';
+import { waitForAudit } from '../test-utils/waitForAudit.js';
 
 /**
  * Integration tests for POST /api/auth/select-clinic (QA 2.2).
@@ -18,6 +20,7 @@ const app = createApp();
 
 let doctorAgent: ReturnType<typeof request.agent>;
 let doctorCleanup: () => Promise<void>;
+let doctorUserId = '';
 
 let activeClinicId = '';
 let inactiveClinicId = '';
@@ -26,6 +29,7 @@ beforeAll(async () => {
   const doctor = await loginAgent(app, 'DOCTOR');
   doctorAgent = doctor.agent;
   doctorCleanup = doctor.cleanup;
+  doctorUserId = doctor.userId;
 
   const active = await prisma.clinic.create({
     data: { name: 'Select Clinic Test (active)', timezone: 'Asia/Manila' },
@@ -108,6 +112,38 @@ describe('POST /api/auth/select-clinic', () => {
       expect(second.status).toBe(200);
       expect(second.body.activeClinicId).toBe(another.id);
     } finally {
+      await prisma.clinic.delete({ where: { id: another.id } }).catch(() => undefined);
+    }
+  });
+
+  it('audits a clinic change with the previous and new clinic (A-M12)', async () => {
+    const another = await prisma.clinic.create({
+      data: { name: 'Audit switch target', timezone: 'Asia/Manila' },
+    });
+    try {
+      await doctorAgent
+        .post('/api/auth/select-clinic')
+        .send({ clinicId: activeClinicId })
+        .expect(200);
+      await doctorAgent
+        .post('/api/auth/select-clinic')
+        .send({ clinicId: another.id })
+        .expect(200);
+
+      const entry = await waitForAudit({
+        action: AuditActions.CLINIC_SELECTED,
+        userId: doctorUserId,
+        resourceId: another.id,
+      });
+      const meta = entry.metadata as {
+        previousClinicId?: string | null;
+        newClinicId?: string;
+      } | null;
+      expect(entry.resourceType).toBe('Clinic');
+      expect(meta?.previousClinicId).toBe(activeClinicId);
+      expect(meta?.newClinicId).toBe(another.id);
+    } finally {
+      await new Promise((resolve) => setTimeout(resolve, 300));
       await prisma.clinic.delete({ where: { id: another.id } }).catch(() => undefined);
     }
   });
