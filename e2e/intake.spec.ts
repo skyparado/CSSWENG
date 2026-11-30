@@ -201,3 +201,44 @@ test('a signed-in staff tablet locks on handover and clears a patient cancellati
     await expect(page.getByLabel('First name')).toHaveCount(0);
   } finally { await context.close(); }
 });
+
+test('a patient cancellation that never reaches the server is sent again', async ({ page, browser }) => {
+  await signIn(page, 'SECRETARY');
+  await page.goto('/#/intake');
+  await page.getByRole('button', { name: 'Start intake session' }).click();
+  await expect(page.getByText('Session is open.')).toBeVisible();
+  const handover = await page.locator('.intake-link').innerText();
+  const token = handover.split('/#/tablet/')[1]!;
+
+  const context = await browser.newContext(tabletOptions());
+  try {
+    const tablet = await context.newPage();
+    await tablet.goto(handover);
+    await tablet.getByRole('button', { name: 'Start', exact: true }).tap();
+    await tablet.getByLabel('First name').fill('Synthetic');
+
+    // The tablet drops off the network as the patient cancels, so the cancel
+    // request never reaches the server.
+    await context.setOffline(true);
+    await tablet.getByRole('button', { name: 'Cancel intake' }).tap();
+    await expect(tablet.getByRole('heading', { name: 'This form has closed' })).toBeVisible();
+    const still = await page.request.get(`/api/tablet-intake/tablet/${encodeURIComponent(token)}`);
+    expect((await still.json()).status).toBe('ACTIVE');
+    await context.setOffline(false);
+
+    // Reopening the link on the same tablet stays closed, and sends the
+    // cancel again because the server still has the session open.
+    const resent = tablet.waitForResponse(
+      (r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/cancel'),
+    );
+    await tablet.goto('/#/patients');
+    await tablet.goto(handover);
+    await expect(tablet.getByRole('heading', { name: 'This form has closed' })).toBeVisible();
+    await expect(tablet.getByLabel('First name')).toHaveCount(0);
+    expect((await resent).ok()).toBe(true);
+
+    // The server now agrees: the session is cancelled.
+    const res = await page.request.get(`/api/tablet-intake/tablet/${encodeURIComponent(token)}`);
+    expect((await res.json()).status).toBe('CANCELLED');
+  } finally { await context.close(); }
+});

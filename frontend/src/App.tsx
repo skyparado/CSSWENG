@@ -20,7 +20,7 @@ import ChangePassword from './pages/ChangePassword';
 import Users from './pages/Users';
 import AuditLog from './pages/AuditLog';
 import Intake from './pages/Intake';
-import TabletIntake, { tabletTokenFromRoute } from './pages/TabletIntake';
+import TabletIntake, { CANCELLED_TOKENS_KEY, tabletTokenFromRoute } from './pages/TabletIntake';
 import SessionTimeout from './SessionTimeout';
 import ClinicalImages, { ClinicalImagesLanding } from './pages/ClinicalImages';
 import { annotateFromRoute, patientIdFromImagesRoute } from './imageApi';
@@ -91,8 +91,12 @@ export default function App() {
     if (tabletToken) {
       setUser(null);
       setClinics(undefined);
+      // Keep the list of forms cancelled on this tablet, so reopening one
+      // stays closed even if its cancel never reached the server.
+      const cancelled = sessionStorage.getItem(CANCELLED_TOKENS_KEY);
       sessionStorage.clear();
       sessionStorage.setItem('intakeOnly', 'true');
+      if (cancelled) sessionStorage.setItem(CANCELLED_TOKENS_KEY, cancelled);
       setHandoffError(false);
       // A staff browser can be handed over too. End its server session before showing the form.
       api.logout().then(() => { if (active) setReadyToken(tabletToken); }, () => { if (active) setHandoffError(true); });
