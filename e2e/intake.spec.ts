@@ -184,8 +184,15 @@ test('a signed-in staff tablet locks on handover and clears a patient cancellati
     await page.getByRole('button', { name: 'Start', exact: true }).tap();
     expect((await page.request.get('/api/auth/me')).status()).toBe(401);
     await page.getByLabel('First name').fill('Synthetic');
+    // The closed screen shows before the cancel request finishes, so wait for
+    // the server to record it. Navigating straight away let WebKit drop or
+    // outrun the request, and the handover link then reopened a live form.
+    const cancelled = page.waitForResponse(
+      (r) => r.request().method() === 'POST' && /\/api\/tablet-intake\/tablet\/[^/]+\/cancel$/.test(new URL(r.url()).pathname),
+    );
     await page.getByRole('button', { name: 'Cancel intake' }).tap();
     await expect(page.getByRole('heading', { name: 'This form has closed' })).toBeVisible();
+    expect((await cancelled).ok()).toBe(true);
     await page.goto('/#/patients');
     await expect(page.getByRole('heading', { name: 'Intake locked' })).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Main' })).toHaveCount(0);
