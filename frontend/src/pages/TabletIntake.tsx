@@ -78,6 +78,7 @@ export default function TabletIntake({ token }: { token: string }) {
   // even if the server never got the cancel request.
   const [cancelledHere, setCancelledHere] = useState(() => cancelledTokens().includes(token));
   const cancelledRef = useRef(cancelledHere);
+  const resending = useRef(false);
   const [step, setStep] = useState<Step>('welcome');
   const [form, setForm] = useState<Form>(BLANK);
   const [fieldError, setFieldError] = useState<string | null>(null);
@@ -94,8 +95,11 @@ export default function TabletIntake({ token }: { token: string }) {
         (s) => {
           // Cancelled here but the server still has it open: the cancel
           // request was lost, so send it again.
-          if (cancelledRef.current && s.status === 'ACTIVE') {
-            void tabletApi.cancel(token).catch(() => undefined);
+          // Only from the live effect (React StrictMode runs it twice in dev),
+          // and one re-send at a time.
+          if (active && cancelledRef.current && s.status === 'ACTIVE' && !resending.current) {
+            resending.current = true;
+            void tabletApi.cancel(token).catch(() => undefined).finally(() => { resending.current = false; });
           }
           if (active) {
             setSession(s);

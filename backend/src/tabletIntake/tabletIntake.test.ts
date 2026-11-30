@@ -364,6 +364,39 @@ describe('cancel', () => {
     const cancel = await secretaryAgent.post(`/api/tablet-intake/sessions/${start.body.id}/cancel`);
     expect(cancel.status).toBe(400);
   });
+
+  it('a tablet cancel sent twice (or twice at once) succeeds both times', async () => {
+    const start = await secretaryAgent
+      .post('/api/tablet-intake/sessions')
+      .send({ clinicId });
+    createdSessionIds.push(start.body.id);
+    const url = `/api/tablet-intake/tablet/${start.body.token}/cancel`;
+
+    const [a, b] = await Promise.all([supertest(app).post(url), supertest(app).post(url)]);
+    expect(a.status).toBe(204);
+    expect(b.status).toBe(204);
+    const again = await supertest(app).post(url);
+    expect(again.status).toBe(204);
+
+    const read = await supertest(app).get(`/api/tablet-intake/tablet/${start.body.token}`);
+    expect(read.body.status).toBe('CANCELLED');
+  });
+
+  it('a tablet cancel of a SUBMITTED session is still refused with 400', async () => {
+    const start = await secretaryAgent
+      .post('/api/tablet-intake/sessions')
+      .send({ clinicId });
+    createdSessionIds.push(start.body.id);
+
+    const submit = await supertest(app)
+      .post(`/api/tablet-intake/tablet/${start.body.token}/submit`)
+      .send(fullPayload({ mobileNumber: '+63-917-555-0107' }));
+    expect(submit.status).toBe(201);
+    createdPatientIds.push(await patientIdForSession(start.body.id));
+
+    const cancel = await supertest(app).post(`/api/tablet-intake/tablet/${start.body.token}/cancel`);
+    expect(cancel.status).toBe(400);
+  });
 });
 
 describe('GET /api/tablet-intake/sessions (list, staff)', () => {
