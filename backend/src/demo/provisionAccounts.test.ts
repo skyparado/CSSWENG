@@ -37,13 +37,15 @@ async function track(usernames: string[]) {
   return rows;
 }
 
-const main = input('main');
+// Built in beforeAll: it needs the clinic id, which does not exist at load time.
+let main: ProvisionInput;
 let lines: string[] = [];
 const log = (m: string) => lines.push(m);
 
 beforeAll(async () => {
   clinicId = (await prisma.clinic.create({ data: { name: `Provision clinic ${suffix}` } })).id;
   otherClinicId = (await prisma.clinic.create({ data: { name: `Other clinic ${suffix}` } })).id;
+  main = input('main');
 });
 
 afterAll(async () => {
