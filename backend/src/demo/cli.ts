@@ -1,5 +1,6 @@
 import { prisma } from '../prisma.js';
-import { printSummary, seedDemo } from './seedDemo.js';
+import { DemoSeedRefusedError, DemoStaffMissingError, printSummary, seedDemo } from './seedDemo.js';
+import { consoleOutput, ExitCode, safeErrorSummary, type StepOutput } from './safeLog.js';
 
 /**
  * Entry point for the demo data (sample patients only; it creates no account
@@ -12,41 +13,70 @@ import { printSummary, seedDemo } from './seedDemo.js';
  *   node dist/demo/cli.js --if-enabled
  *       Used at container start. Does nothing unless DEMO_SEED=true, and does
  *       nothing if the demo data is already there, so it is safe on every restart.
- *       A problem here never stops the site from starting: it is reported and
- *       the data loads on a later start once the cause is fixed.
+ *
+ * Every run that does anything ends with one line starting "[demo-seed]" and
+ * one of SUCCESS, NO CHANGE, SKIPPED, REFUSED or FAILED. A problem here never
+ * stops the site from starting on Render: the start command tolerates a
+ * non-zero exit ("start:render" in package.json), and the FAILED line stays in
+ * the logs. Error messages from the database are never printed as they are:
+ * they can echo patient fields from the query that failed.
  */
-const ifEnabled = process.argv.includes('--if-enabled');
-const enabled = process.env.DEMO_SEED === 'true';
+const TAG = '[demo-seed]';
 
-async function main() {
-  if (ifEnabled && !enabled) return;
-  if (process.env.NODE_ENV === 'production' && !enabled) {
-    console.error('Refusing to load demo data in production unless DEMO_SEED=true is set.');
-    process.exitCode = 1;
-    return;
+export type SeedOutcome = 'disabled' | 'seeded' | 'already-seeded' | 'skipped' | 'refused' | 'failed';
+
+export async function runDemoSeed(
+  env: NodeJS.ProcessEnv = process.env,
+  out: StepOutput = consoleOutput,
+  options: { ifEnabled?: boolean; seed?: typeof seedDemo } = {},
+): Promise<{ outcome: SeedOutcome; exitCode: ExitCode }> {
+  const seed = options.seed ?? seedDemo;
+  const enabled = env.DEMO_SEED === 'true';
+
+  if (options.ifEnabled && !enabled) return { outcome: 'disabled', exitCode: ExitCode.OK };
+  if (env.NODE_ENV === 'production' && !enabled) {
+    out.error(`${TAG} REFUSED: will not load demo data in production unless DEMO_SEED=true is set.`);
+    return { outcome: 'refused', exitCode: ExitCode.INVALID_CONFIG };
   }
 
-  let result;
   try {
-    result = await seedDemo();
-  } catch (e) {
-    const message = e instanceof Error ? e.message : 'unknown error';
-    if (ifEnabled) {
-      console.warn(`Demo data NOT loaded: ${message}`);
-      return;
+    const result = await seed((m) => out.log(`${TAG} ${m}`));
+    if (result === 'already-seeded') {
+      out.log(`${TAG} NO CHANGE: demo data is already loaded. (To start over, rebuild the database: scripts/rebuild-demo-db.sh)`);
+      return { outcome: 'already-seeded', exitCode: ExitCode.OK };
     }
-    throw e;
+    printSummary(result, (m) => out.log(m));
+    out.log(`${TAG} SUCCESS: loaded ${result.patients} demo patients.`);
+    return { outcome: 'seeded', exitCode: ExitCode.OK };
+  } catch (e) {
+    if (e instanceof DemoStaffMissingError) {
+      // Waiting for provisioning, not broken. By hand, though, nothing loading is a failure.
+      const line = `${TAG} SKIPPED: ${e.message}`;
+      if (options.ifEnabled) out.log(line);
+      else out.error(line);
+      return { outcome: 'skipped', exitCode: options.ifEnabled ? ExitCode.OK : ExitCode.INVALID_CONFIG };
+    }
+    if (e instanceof DemoSeedRefusedError) {
+      out.error(`${TAG} REFUSED: ${e.message} Nothing was loaded.`);
+      return { outcome: 'refused', exitCode: ExitCode.CONFLICT };
+    }
+    out.error(
+      `${TAG} FAILED (unexpected error: ${safeErrorSummary(e)}). The demo data may be partly loaded. ` +
+        'The site still starts. See docs/DEPLOYMENT.md, "Demo data", to rebuild the demo database.',
+    );
+    return { outcome: 'failed', exitCode: ExitCode.UNEXPECTED };
   }
-  if (result === 'already-seeded') {
-    console.log('Demo data is already loaded. Nothing to do. (To start over, rebuild the database: scripts/rebuild-demo-db.sh)');
-    return;
-  }
-  printSummary(result);
 }
 
-main()
-  .catch((e) => {
-    console.error(e instanceof Error ? e.message : e);
-    process.exitCode = 1;
-  })
-  .finally(() => prisma.$disconnect());
+const isEntryPoint = process.argv[1]?.replace(/\\/g, '/').match(/demo\/cli\.(ts|js)$/);
+if (isEntryPoint) {
+  runDemoSeed(process.env, consoleOutput, { ifEnabled: process.argv.includes('--if-enabled') })
+    .then((run) => {
+      process.exitCode = run.exitCode;
+    })
+    .catch((e) => {
+      console.error(`${TAG} FAILED (unexpected error: ${safeErrorSummary(e)}).`);
+      process.exitCode = ExitCode.UNEXPECTED;
+    })
+    .finally(() => prisma.$disconnect());
+}

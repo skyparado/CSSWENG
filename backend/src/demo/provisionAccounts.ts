@@ -28,7 +28,8 @@ import { DEMO_CLINIC_IDS } from './demoClinics.js';
  * It is safe to leave in the start command: once both accounts exist it
  * changes nothing (no password overwrite, no MFA reset), and if only one of
  * them exists, or a username or email is taken by someone else, it stops
- * without writing anything.
+ * without writing anything and says exactly which variable is the problem.
+ * It never deletes, renames or resets an existing account to make room.
  */
 
 export interface ProvisionAccountInput {
@@ -50,8 +51,27 @@ export type ProvisionResult =
   | { status: 'created'; doctorId: string; secretaryId: string; clinicIds: string[] }
   | { status: 'already-provisioned'; doctorId: string; secretaryId: string };
 
-/** An error whose message is safe to print: it never contains a submitted value. */
-export class ProvisionError extends Error {}
+/**
+ * Why provisioning refused to write anything. Both are the operator's to fix;
+ * neither leaves a half-made account behind.
+ *  - invalid-config: a variable is missing or breaks a rule, or a clinic is unknown.
+ *  - conflict:       the database already holds something in the way (one of the
+ *                    two accounts, or another account with the same username or email).
+ */
+export type ProvisionErrorKind = 'invalid-config' | 'conflict';
+
+/**
+ * An error whose message is safe to print: it names variables and rules, never
+ * a password, and never another account's email address.
+ */
+export class ProvisionError extends Error {
+  constructor(
+    message: string,
+    readonly kind: ProvisionErrorKind = 'invalid-config',
+  ) {
+    super(message);
+  }
+}
 
 const ROLES = [
   { key: 'doctor', role: 'DOCTOR', prefix: 'DEMO_DOCTOR_', fullName: 'Demo Doctor' },
@@ -79,7 +99,16 @@ export function temporaryPasswordsPresent(env: NodeJS.ProcessEnv = process.env):
  */
 export function readProvisionInput(env: NodeJS.ProcessEnv = process.env): ProvisionInput {
   const missing = SECRET_NAMES.filter((name) => !env[name]);
-  if (missing.length) throw new ProvisionError(`Missing ${missing.join(', ')}.`);
+  if (missing.length) {
+    // The usual cause after a successful run: one temporary password was removed and the other was not.
+    const onlyPasswords = missing.every((name) => name.endsWith('_PASSWORD'));
+    throw new ProvisionError(
+      `Missing ${missing.join(', ')}.` +
+        (onlyPasswords
+          ? ' If the demo accounts already exist, remove the remaining DEMO_*_PASSWORD variable as well; to provision, set both.'
+          : ''),
+    );
+  }
 
   const read = (prefix: string, defaultName: string): ProvisionAccountInput => {
     const username = usernameSchema.safeParse(env[prefix + 'USERNAME']);
@@ -136,26 +165,80 @@ async function validate(input: ProvisionInput): Promise<void> {
 
 type Existing = { id: string; username: string; email: string; role: string };
 
+/**
+ * Accounts that share the requested username or email. Matched without regard
+ * to case, so an older row stored as "Demo.Doctor@Example.org" still counts as
+ * the same address instead of letting a near-duplicate account be created.
+ */
 async function findExisting(input: ProvisionInput) {
   const lookup = (a: ProvisionAccountInput) =>
     prisma.user.findMany({
-      where: { OR: [{ username: a.username }, { email: a.email }] },
+      where: {
+        OR: [
+          { username: { equals: a.username, mode: 'insensitive' } },
+          { email: { equals: a.email, mode: 'insensitive' } },
+        ],
+      },
       select: { id: true, username: true, email: true, role: true },
     });
   return { doctor: await lookup(input.doctor), secretary: await lookup(input.secretary) };
 }
 
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
 /** Exactly the requested account: same username, same email, same role. */
 function isExact(rows: Existing[], a: ProvisionAccountInput, role: string): Existing | null {
   const [row] = rows;
-  return rows.length === 1 && row && row.username === a.username && row.email === a.email && row.role === role ? row : null;
+  return rows.length === 1 && row && same(row.username, a.username) && same(row.email, a.email) && row.role === role ? row : null;
+}
+
+/**
+ * One sentence per problem, naming the variable to change. Another account's
+ * email is never printed; its role and username are, because they tell the
+ * operator which account is in the way.
+ */
+export function describeConflicts(
+  input: ProvisionInput,
+  existing: Record<'doctor' | 'secretary', Existing[]>,
+  exact: Record<'doctor' | 'secretary', Existing | null>,
+): string[] {
+  const problems: string[] = [];
+  for (const r of ROLES) {
+    if (exact[r.key]) continue;
+    const a = input[r.key];
+    for (const row of existing[r.key]) {
+      const owner = `an existing ${row.role.toLowerCase()} account`;
+      const userMatch = same(row.username, a.username);
+      const mailMatch = same(row.email, a.email);
+      if (userMatch && mailMatch) {
+        problems.push(`${r.prefix}USERNAME and ${r.prefix}EMAIL match ${owner}, but the demo ${r.key} must be a ${r.role.toLowerCase()} account.`);
+      } else if (userMatch) {
+        problems.push(`${r.prefix}USERNAME "${a.username}" is already used by ${owner} with a different email.`);
+      } else if (mailMatch) {
+        problems.push(`${r.prefix}EMAIL is already used by ${owner} (username "${row.username}").`);
+      }
+    }
+  }
+  if (!!exact.doctor !== !!exact.secretary) {
+    const [present, absent] = exact.doctor ? ['doctor', 'secretary'] : ['secretary', 'doctor'];
+    problems.unshift(
+      `Partial state: the demo ${present} account exists, but the demo ${absent} account does not. ` +
+        `Provisioning only ever creates both together, so it will not add the ${absent} on its own.`,
+    );
+  }
+  return problems;
 }
 
 async function resolveClinics(requested: string[]): Promise<string[]> {
   if (requested.length) {
     const found = await prisma.clinic.findMany({ where: { id: { in: requested }, isActive: true }, select: { id: true } });
     const missing = requested.filter((id) => !found.some((c) => c.id === id));
-    if (missing.length) throw new ProvisionError(`DEMO_CLINIC_IDS lists clinics that do not exist or are inactive: ${missing.join(', ')}.`);
+    if (missing.length) {
+      throw new ProvisionError(
+        `DEMO_CLINIC_IDS (or DEMO_CLINIC_ID) lists clinics that do not exist or are inactive: ${missing.join(', ')}. ` +
+          'Correct the ids, or remove the variable to use the demo clinics.',
+      );
+    }
     return requested;
   }
   // Default: the demo clinics, if the demo data has created them. On a fresh
@@ -177,14 +260,15 @@ export async function provisionDemoAccounts(
   const doctor = isExact(existing.doctor, input.doctor, 'DOCTOR');
   const secretary = isExact(existing.secretary, input.secretary, 'SECRETARY');
   if (doctor && secretary) {
-    log(`Demo accounts ${doctor.username} and ${secretary.username} already exist. Nothing changed.`);
+    log(
+      `Demo accounts ${doctor.username} (doctor) and ${secretary.username} (secretary) already exist. ` +
+        'Nothing changed: no password, authenticator or clinic was touched.',
+    );
     return { status: 'already-provisioned', doctorId: doctor.id, secretaryId: secretary.id };
   }
   if (existing.doctor.length || existing.secretary.length) {
-    throw new ProvisionError(
-      'A demo username or email is already in use, or only one of the two accounts exists. Nothing was changed. ' +
-        'Choose new usernames and emails, or have the doctor manage accounts in S18 User Accounts.',
-    );
+    const problems = describeConflicts(input, existing, { doctor, secretary });
+    throw new ProvisionError(`${problems.join(' ')} Nothing was changed.`, 'conflict');
   }
 
   const clinicIds = await resolveClinics(input.clinicIds);
@@ -234,7 +318,16 @@ export async function provisionDemoAccounts(
             action: AuditActions.DEMO_ACCOUNT_PROVISIONED,
             resourceType: 'User',
             resourceId: user.id,
-            metadata: { role, clinicIds: role === 'SECRETARY' ? clinicIds : [], mustResetPassword: true },
+            // What happened, never a credential. The actor is SYSTEM with no user
+            // id: nobody signed in did this, and the account did not create itself.
+            metadata: {
+              source: 'demo-provisioning',
+              role,
+              username: role === 'DOCTOR' ? input.doctor.username : input.secretary.username,
+              clinicIds: role === 'SECRETARY' ? clinicIds : [],
+              mustResetPassword: true,
+              mfaEnrolled: false,
+            },
           },
           tx,
         );
@@ -250,7 +343,11 @@ export async function provisionDemoAccounts(
   } catch (e) {
     // Two starts racing: the other one created them first.
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
-      throw new ProvisionError('A demo username or email was taken while provisioning. Nothing was changed by this run.');
+      throw new ProvisionError(
+        'A demo username or email was taken by another process while this run was provisioning (two starts at once?). ' +
+          'Nothing was changed by this run; the next start reports the current state.',
+        'conflict',
+      );
     }
     throw e;
   }
