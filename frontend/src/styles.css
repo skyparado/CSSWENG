@@ -22,7 +22,7 @@ h2 { font-size: 20px; margin: 0 0 12px; }
 a { color: var(--navy); }
 .muted { color: var(--muted); }
 .error { color: var(--red); }
-.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* Layout */
 .app { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 100vh; }
@@ -189,7 +189,9 @@ table.findings .unit { width: auto; margin-left: 8px; padding: 4px 6px; font-siz
 .filters fieldset { border: 0; padding: 0; margin: 0; }
 .filters legend { font-weight: 600; margin-bottom: 6px; }
 .compare-grid { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 20px; align-items: start; }
-.scroll-x { overflow-x: auto; }
+/* position: relative keeps absolutely positioned content (such as .sr-only labels in
+   table headers) inside the scroll area; otherwise it widens the whole page on a tablet. */
+.scroll-x { overflow-x: auto; position: relative; }
 table.compare th.current, table.compare td.current { background: #eaf1fb; font-weight: 700; }
 table.compare td { white-space: nowrap; }
 .tag { display: block; width: fit-content; font-size: 12px; padding: 1px 8px; margin-top: 2px; border: 1px solid currentColor; }
