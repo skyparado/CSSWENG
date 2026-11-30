@@ -91,6 +91,8 @@ model Patient {
   problems         Problem[]
 
   tabletIntakeSubmissions TabletIntakeSubmission[]
+  rightsRequests          PatientRightsRequest[]
+  medicationReviews       MedicationReview[]
 
   @@index([lastNameIdx])
   @@index([firstNameIdx])
@@ -399,6 +401,9 @@ model User {
   startedTabletSessions TabletIntakeSession[]    @relation("TabletIntakeSessionStarter")
   reportExports         ReportExport[]           @relation("ReportExportRequestedBy")
   reviewedIntakeForms   TabletIntakeSubmission[] @relation("IntakeSubmissionReviewedBy")
+  rightsRequestsRecorded PatientRightsRequest[]   @relation("RightsRequestRecordedBy")
+  rightsRequestsDecided  PatientRightsRequest[]   @relation("RightsRequestDecidedBy")
+  medicationReviews      MedicationReview[]
 
   @@index([status])
   @@index([role])
@@ -447,6 +452,8 @@ model Clinic {
   problems           Problem[]
 
   tabletSessions TabletIntakeSession[]
+  rightsRequests PatientRightsRequest[]
+  medicationReviews MedicationReview[]
 
   @@index([isActive])
 }
@@ -1182,6 +1189,74 @@ model ReportExport {
 
   @@index([requestedById, createdAt])
   @@index([status, createdAt])
+}
+
+// ============ Patient rights requests (Dev 3, SDD 7.4 "Rights of the patient") ===
+
+/// What the patient asked for under Section 16 of the Data Privacy Act (RA 10173).
+enum RightsRequestType {
+  ACCESS
+  COPY
+  CORRECTION
+}
+
+/// How the request reached the clinic.
+enum RightsRequestChannel {
+  IN_PERSON
+  PHONE
+  EMAIL
+  WRITTEN
+}
+
+enum RightsRequestStatus {
+  PENDING
+  COMPLETED
+  DENIED
+}
+
+/// A patient's request to access, copy or correct their record. Either staff
+/// role records it; only the Doctor completes or denies it. Free text is
+/// app-encrypted because it can hold personal or clinical detail.
+model PatientRightsRequest {
+  id           String               @id @default(cuid())
+  patientId    String
+  clinicId     String
+  requestType  RightsRequestType
+  receivedVia  RightsRequestChannel
+  details      String? // app-encrypted: what the patient asked for
+  status       RightsRequestStatus  @default(PENDING)
+  receivedAt   DateTime             @default(now())
+  recordedById String
+  decidedById  String?
+  decidedAt    DateTime?
+  decisionNote String? // app-encrypted: what was done, or why it was denied
+
+  patient    Patient @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  clinic     Clinic  @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  recordedBy User    @relation("RightsRequestRecordedBy", fields: [recordedById], references: [id], onDelete: Restrict)
+  decidedBy  User?   @relation("RightsRequestDecidedBy", fields: [decidedById], references: [id], onDelete: Restrict)
+
+  @@index([clinicId, status, receivedAt])
+  @@index([patientId, receivedAt])
+}
+
+/// The Doctor confirming, at a visit, that the patient's medication list is
+/// current (Dev 3, medication review per visit). Append-only: one row per review.
+model MedicationReview {
+  id           String   @id @default(cuid())
+  patientId    String
+  clinicId     String
+  /// How many current medications were on the list when it was reviewed.
+  activeCount  Int
+  note         String? // app-encrypted
+  reviewedById String
+  reviewedAt   DateTime @default(now())
+
+  patient    Patient @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  clinic     Clinic  @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  reviewedBy User    @relation(fields: [reviewedById], references: [id], onDelete: Restrict)
+
+  @@index([patientId, reviewedAt])
 }
 
 /// A decision on one item in the immutable tablet submission.

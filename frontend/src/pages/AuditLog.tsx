@@ -37,6 +37,17 @@ const ACTIONS: Array<{ value: string; label: string; group: string }> = [
   { value: 'INTAKE_SESSION_STARTED', label: 'Intake started', group: 'Intake' },
   { value: 'INTAKE_SESSION_SUBMITTED', label: 'Intake submitted', group: 'Intake' },
   { value: 'INTAKE_SESSION_CANCELLED', label: 'Intake cancelled', group: 'Intake' },
+  { value: 'MEDICATION_LIST_REVIEWED', label: 'Medication list reviewed', group: 'Patients' },
+  { value: 'RIGHTS_REQUEST_RECORDED', label: 'Rights request recorded', group: 'Privacy' },
+  { value: 'RIGHTS_REQUEST_COMPLETED', label: 'Rights request completed', group: 'Privacy' },
+  { value: 'RIGHTS_REQUEST_DENIED', label: 'Rights request denied', group: 'Privacy' },
+  { value: 'BACKUP_REQUESTED', label: 'Backup requested', group: 'Maintenance' },
+  { value: 'BACKUP_COMPLETED', label: 'Backup completed', group: 'Maintenance' },
+  { value: 'BACKUP_FAILED', label: 'Backup failed', group: 'Maintenance' },
+  { value: 'REMINDER_SCAN_REQUESTED', label: 'Reminder check requested', group: 'Maintenance' },
+  { value: 'RETENTION_PURGE_REQUESTED', label: 'Retention purge requested', group: 'Maintenance' },
+  { value: 'RETENTION_PURGE_COMPLETED', label: 'Retention purge completed', group: 'Maintenance' },
+  { value: 'RETENTION_PURGE_FAILED', label: 'Retention purge failed', group: 'Maintenance' },
   { value: 'HTTP_REQUEST', label: 'Raw HTTP request', group: 'Other' },
 ];
 

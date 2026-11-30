@@ -83,6 +83,33 @@ test.describe('reminders: consent, content and delivery', () => {
     await expect(attempt).toContainText('Awaiting report');
   });
 
+  test('the daily reminder check sends only to consenting patients', async ({ page }) => {
+    // The scan queues every due, consenting task in the database, including ones
+    // left by earlier specs, so in a full run this one may wait behind them.
+    test.setTimeout(150_000);
+    const consenting = patient;
+    const notConsenting = await createPatient(page);
+    await grantReminderConsent(page, consenting.id, 'EMAIL');
+    const withConsent = await createFollowUp(page, { patientId: consenting.id, reason: reasonText, dueDate: manilaDate(1), taskType: 'PROCEDURE' });
+    const withoutConsent = await createFollowUp(page, { patientId: notConsenting.id, reason: reasonText, dueDate: manilaDate(1), taskType: 'PROCEDURE' });
+
+    // The same job the 8 AM schedule runs, started from Reports > System Jobs.
+    const res = await page.request.post('/api/maintenance/reminder-scan');
+    expect(res.status()).toBe(202);
+
+    await page.goto(outreachUrl(withConsent));
+    await expect(async () => {
+      await page.reload();
+      await expect(page.getByTestId('attempt-row')).toHaveCount(1, { timeout: 2_000 });
+    }).toPass({ timeout: 120_000 });
+    await expect(page.getByTestId('attempt-row')).toContainText('Email');
+    await page.goto(outreachUrl(withoutConsent));
+    await expect(page.getByRole('region', { name: 'Reminder consent' })).toContainText('None · Email');
+    await page.waitForTimeout(2_000); // give the worker the chance to (wrongly) send something
+    await page.reload();
+    await expect(page.getByTestId('attempt-row')).toHaveCount(0);
+  });
+
   test('withdrawing consent stops reminders: the screen and the API both refuse', async ({ page }) => {
     const consentId = await grantReminderConsent(page, patient.id, 'EMAIL');
     const id = await createFollowUp(page, { patientId: patient.id, reason: reasonText, dueDate: manilaDate(2), taskType: 'CHECK_UP' });
