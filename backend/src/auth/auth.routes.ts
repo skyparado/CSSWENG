@@ -276,6 +276,7 @@ authRouter.post(
       }
     }
 
+    const previousClinicId = req.session.user.activeClinicId ?? null;
     req.session.user = {
       ...req.session.user,
       activeClinicId: clinic.id,
@@ -283,6 +284,15 @@ authRouter.post(
 
     await new Promise<void>((resolve, reject) => {
       req.session.save((err) => (err ? reject(err) : resolve()));
+    });
+
+    // A-M12: record where the user moved from and to. previousClinicId is
+    // null on the first selection after sign-in.
+    recordEvent(req, res, {
+      action: AuditActions.CLINIC_SELECTED,
+      resourceType: 'Clinic',
+      resourceId: clinic.id,
+      metadata: { previousClinicId, newClinicId: clinic.id },
     });
 
     res.json({
