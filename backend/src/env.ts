@@ -116,6 +116,9 @@ const envSchema = z.object({
   BACKUP_ENCRYPTION_KEY: z.string().optional(),
   PG_RESTORE_PATH: z.string().default('pg_restore'),
   PG_DUMP_PATH: z.string().default('pg_dump'),
+  // pg_restore and psql, used only by the restore script (prisma/restoreBackup.ts).
+  // Left unset, they are taken from the same folder as PG_DUMP_PATH.
+  PSQL_PATH: z.string().optional(),
 
   PRISMA_FIELD_ENCRYPTION_KEY: z
     .string()
