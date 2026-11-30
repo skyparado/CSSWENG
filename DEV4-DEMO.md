@@ -17,7 +17,11 @@ Every staff account must enroll a time-based authenticator (MFA) at its first si
 | Sample patients (`DEMO_SEED=true`) | Loaded once at start and attached to the provisioned doctor and secretary. Creates no account that can sign in and prints no password. | `backend/src/demo/seedDemo.ts` |
 | Local development accounts (`npm run db:seed`) | Local databases only. Refuses production, Render and any non-local database. Its accounts are refused at sign-in in production even if they get there. | `backend/prisma/seed.ts`, `backend/src/auth/devSeedIdentities.ts` |
 
-Rules the provisioning enforces: strong, different temporary passwords that pass the full password policy; no development seed username, email or domain; both accounts, the secretary's clinic assignment and two `DEMO_ACCOUNT_PROVISIONED` audit entries are written in one transaction; each account is created with **must change password** on and no authenticator yet. Once both accounts exist it changes nothing, even if it runs again with different passwords: it never overwrites a password or resets MFA. If only one of them exists, or a username or email belongs to someone else, it stops without writing anything. Nothing it prints contains a password.
+Rules the provisioning enforces: strong, different temporary passwords that pass the full password policy; no development seed username, email or domain; both accounts, the secretary's clinic assignment and two `DEMO_ACCOUNT_PROVISIONED` audit entries are written in one transaction; each account is created with **must change password** on and no authenticator yet. Once both accounts exist it changes nothing, even if it runs again with different passwords: it never overwrites a password or resets MFA. If only one of them exists, or a username or email belongs to someone else (compared without regard to capital letters), it stops without writing anything and names the variable to change. It never deletes, renames or resets an existing account to make room. Nothing it prints or records contains a password: not in the logs, not in the audit log, not in any API response.
+
+Every run ends with one log line that starts `[demo-provisioning]` followed by `SUCCESS`, `NO CHANGE`, `SKIPPED` or `FAILED (...)`, and a matching exit code (0 for the first three, non-zero for a failure). On Render the start command lets the site start even after a failure, so a failure never takes the site down. It shows up as a `FAILED` line in the logs, never as success. The demo data step works the same way with `[demo-seed]`.
+
+The two `DEMO_ACCOUNT_PROVISIONED` audit entries name the actor as `SYSTEM` with no user id, because no person signed in did this. They record the account's id, role, username, clinics, and that it must change its password and has no authenticator yet. They are part of the audit hash chain like every other entry, and **Audit Log > Verify chain** still reports the chain intact after provisioning.
 
 The secretary gets the clinics in `DEMO_CLINIC_IDS` (comma-separated ids) if set. If not set, she gets the three demo clinics (`seed-clinic-uerm`, `seed-clinic-tamesis`, `seed-clinic-happy-eyes`) if they already exist, or the demo data assigns them when it loads.
 
@@ -35,8 +39,9 @@ You need: access to the Render service `clinic-emr` (whoever owns the team's Ren
 | --- | --- |
 | `These passwords are shown ONLY NOW` | The old demo seed created `demo.doctor`, `demo.frontdesk`, `demo.applicant`. Their passwords are in the logs: **exposed**. Do not copy them anywhere. |
 | `Created demo accounts` | Accounts were provisioned the new way. The line names both usernames. |
+| `[demo-provisioning]` | Every provisioning result since this change. The word after it says what happened (table in step 3B). |
 | `Demo data is already loaded` | The sample patients exist. |
-| `Demo data NOT loaded: No active demo doctor` | No demo accounts yet. |
+| `Demo data NOT loaded: No active demo doctor` or `[demo-seed] SKIPPED: No active demo doctor` | No demo accounts yet. |
 
 Render's free plan keeps only a few days of logs, so also ask Dev 1 (who ran the deployment) whether anyone can sign in as `demo.doctor`, and on whose phone its authenticator is enrolled. Then pick one path:
 
@@ -72,10 +77,27 @@ Render's free plan keeps only a few days of logs, so also ask Dev 1 (who ran the
    | `DEMO_SECRETARY_PASSWORD` | the secretary temporary password |
    | `DEMO_CLINIC_IDS` | optional; leave it out to use the three demo clinics |
 
-3. Click **Save, rebuild, and deploy** (or **Save and deploy**). Wait for **Deploy live** in **Events**, a few minutes.
-4. **Logs**, search `demo accounts`. Expected: `Created demo accounts <doctor> (doctor) and <secretary> (secretary)...` followed by a reminder to remove the passwords. Path C also shows `Loaded 13 demo patients.` If you see `Demo account provisioning failed.`, the rest of the line says why (a rule, a taken username, a missing variable) and nothing was created: fix that variable and save again. The site keeps running either way.
-5. **Environment**: delete `DEMO_DOCTOR_PASSWORD`, `DEMO_SECRETARY_PASSWORD`, `DEMO_DOCTOR_EMAIL` and `DEMO_SECRETARY_EMAIL` (trash icon on each row), then **Save and deploy**. Keep the two `..._USERNAME` variables: they are not secret and tell the demo data which accounts it belongs to. Expected after this deploy: no `demo accounts` line in the logs.
-6. Path B only: once the new doctor has signed in (step 4), they open S18 and **Revoke** `demo.doctor` and `demo.frontdesk`, whose passwords were in the logs. Their patient records stay. Check that the new secretary's **Clinics** show the three demo clinics.
+3. Click **Save and deploy** (or **Save, rebuild, and deploy**; either works). **Save only** stores the values without restarting, so nothing happens until the next deploy. Wait for **Deploy live** in **Events**, a few minutes.
+4. **Logs**, search `[demo-provisioning]`. Read the word after it:
+
+   | You see | Meaning | Next |
+   | --- | --- | --- |
+   | `SUCCESS: both demo accounts were created` (after a `Created demo accounts <doctor> (doctor) and <secretary> (secretary)` line) | Both accounts exist, with temporary passwords. | Step 4 (first sign-in) for both accounts, then step 3B.5. |
+   | `NO CHANGE: both demo accounts already exist` | They were created on an earlier start. Nothing was written now. | Same as above. |
+   | `FAILED (invalid configuration): ...` | A variable is missing or breaks a rule, or a clinic id is unknown. Nothing was created. | [If provisioning fails](#if-provisioning-fails). |
+   | `FAILED (conflict): ...` | One of the two accounts already exists without the other, or a username or email belongs to another account. Nothing was created or changed. | [If provisioning fails](#if-provisioning-fails). |
+   | `FAILED (unexpected error: ...)` | Usually the database. Nothing was created (it is all one transaction). | [If provisioning fails](#if-provisioning-fails). |
+   | `ACTION NEEDED: a temporary password is still set` | A reminder, printed while any `DEMO_*_PASSWORD` is set. | Step 3B.5, once both accounts have signed in. |
+
+   A failure never stops the site: the next line reads `[demo-provisioning] exited with code N; starting the site anyway.` and the site starts. Path C also shows `[demo-seed] SUCCESS: loaded 13 demo patients.`
+5. **Do step 4 for both accounts first.** Only when the doctor and the secretary have each signed in, enrolled the authenticator and replaced the temporary password, go back to **Environment** and delete `DEMO_DOCTOR_PASSWORD`, `DEMO_SECRETARY_PASSWORD`, `DEMO_DOCTOR_EMAIL` and `DEMO_SECRETARY_EMAIL` (trash icon on each row). Click **Save and deploy**. Do it the same day: the variables are only needed for the one start that creates the accounts. Keep the two `..._USERNAME` variables: they are not secret and tell the demo data which accounts it belongs to.
+   - **Does removing them redeploy?** Only if you click **Save and deploy** (or **Save, rebuild, and deploy**). **Save only** keeps the old values in the running service until its next deploy or restart, so use **Save and deploy**.
+   - **Does removing them change the accounts?** No. Provisioning only ever creates accounts. It never deletes, resets or edits them, and without the passwords it does not even look at the database.
+   - Expected after this deploy: `[demo-provisioning] SKIPPED: DEMO_DOCTOR_PASSWORD and DEMO_SECRETARY_PASSWORD are not set` and no `ACTION NEEDED` line.
+   - Why sign in first: the first sign-in replaces the temporary password. Until then it is the only way into the account. Once it is replaced, the old value in the environment is useless, and removing it loses nothing.
+   - If you leave a password set by mistake, nothing changes on the next start (`NO CHANGE`), but the secret stays stored on Render and `ACTION NEEDED` repeats on every start, including each wake-up of the free instance. Remove it as soon as you notice.
+6. **Check the accounts still work** after that deploy: each person signs in again with their own new password and a fresh code (step 5). Expected: the dashboard, no setup key, no password change screen.
+7. Path B only: once the new doctor has signed in (step 4), they open S18 and **Revoke** `demo.doctor` and `demo.frontdesk`, whose passwords were in the logs. Their patient records stay. Check that the new secretary's **Clinics** show the three demo clinics.
 
 **Step 4. First sign-in, for each account.** On the live site, enter the username and temporary password. The page shows a setup key: in the authenticator app choose "enter a setup key", time-based, and type it in. Enter the six-digit code. Expected: the **Set a new password** screen and nothing else. Enter the temporary password and a new one only that person knows. Expected: the dashboard. Optional backup: during enrollment, add the same setup key to a second authenticator the same person controls (see `docs/MFA-RECOVERY.md`).
 
@@ -85,7 +107,50 @@ Render's free plan keeps only a few days of logs, so also ask Dev 1 (who ran the
 
 **Step 7. Roles.** The secretary has no **User Accounts** menu and can choose only her assigned clinics. The doctor sees **User Accounts** and every clinic.
 
-**If something goes wrong:** the doctor unlocks a locked account in S18 (**Unlock**) and resets a forgotten secretary password (**Reset password**). For a lost authenticator, see `docs/MFA-RECOVERY.md`. Provisioning and the demo data only report problems and never stop the site from starting, so a failed start has another cause: read that deploy's log.
+**Step 8. Audit trail.** As the doctor, open **Audit Log**, filter the action `DEMO_ACCOUNT_PROVISIONED`. Expected: two entries, user role `SYSTEM` and no user, one per account. Click **Verify chain**. Expected: `Chain intact across all N entries`.
+
+**If something goes wrong:** the doctor unlocks a locked account in S18 (**Unlock**) and resets a forgotten secretary password (**Reset password**). For a lost authenticator, see `docs/MFA-RECOVERY.md`. Provisioning and the demo data only report problems and never stop the site from starting, so a failed start has another cause, usually `prisma migrate deploy` or the server itself: read that deploy's log.
+
+### If provisioning fails
+
+Each `FAILED` line names the problem. Nothing was created or changed, so you can fix the cause and deploy again. Never delete or edit an existing account in the database to make provisioning succeed: use S18, or choose new names.
+
+| The line says | Cause | Recovery |
+| --- | --- | --- |
+| `Missing DEMO_..._USERNAME, ...` | A variable was not added, or is empty. | Add it on **Environment**, **Save and deploy**. |
+| `Missing DEMO_DOCTOR_PASSWORD. If the demo accounts already exist, remove the remaining DEMO_*_PASSWORD variable as well` | One password was removed after success and the other was left. | If both accounts can sign in, delete the remaining `DEMO_*_PASSWORD`. Otherwise add the missing one back. |
+| `DEMO_..._PASSWORD: Password must ...` or `DEMO_..._PASSWORD: That password appears in known password breaches` | The temporary password breaks the password rules. | Generate a new one (step 3A.1), replace the value, **Save and deploy**. |
+| `... is a development seed identity` or `... uses the development domain` | A username or email from the local development seed, or `@pacio.clinic.local`. | Choose another username or a real address. |
+| `Use a different temporary password for each account` / `need different usernames and emails` | Doctor and secretary share a value. | Make them different. |
+| `DEMO_CLINIC_IDS ... lists clinics that do not exist or are inactive: <ids>` | An unknown, mistyped or inactive clinic id. | Correct the ids, or delete `DEMO_CLINIC_IDS` (and `DEMO_CLINIC_ID`) to use the demo clinics. |
+| `Partial state: the demo doctor account exists, but the demo secretary account does not` (or the reverse) | One account was made some other way, for example by hand in S18. Provisioning only creates both together, so it will not fill in the missing one. | Sign in as the existing doctor and create the missing secretary in S18 **User Accounts**, using the `DEMO_SECRETARY_USERNAME` value as its username so the demo data finds it (it gets a temporary password and must change it). Then delete all the `DEMO_*` secrets. If the existing account is the secretary, or nobody can sign in to it, choose new usernames and emails for **both** and deploy again. |
+| `DEMO_..._USERNAME "<name>" is already used by an existing ... account` | Someone else has that username. | Choose another username. |
+| `DEMO_..._EMAIL is already used by an existing ... account (username "<name>")` | Someone else has that email (any capitalisation). | Use another address. Or, if that account is the one you meant, see the partial-state row. |
+| `... match an existing secretary account, but the demo doctor must be a doctor account` | The names belong to an account with the other role. | Choose new names; change roles only in S18. |
+| `taken by another process while this run was provisioning` | Two starts ran at once. | Deploy again. The next start reports `NO CHANGE` if the other one succeeded. |
+| `FAILED (unexpected error: ... P1001 (the database server could not be reached))` and other `P1xxx` codes | The database is down, asleep or `DATABASE_URL` is wrong. | Check `clinic-db` is available (section 6 of `docs/DEPLOYMENT.md`: free databases expire), then **Manual Deploy > Deploy latest commit**. |
+| `FAILED (unexpected error: ... P2021 (a table is missing ...))` | Migrations have not run. | Read the `prisma migrate deploy` lines of the same deploy. |
+
+The demo data step reports the same way. `[demo-seed] SKIPPED: No active demo doctor and secretary yet` means it is waiting for provisioning and loads on the next start after it succeeds. `[demo-seed] REFUSED` means the database holds real patients and it will not mix demo data in. `[demo-seed] FAILED (unexpected error: ...)` may leave the demo data partly loaded. Because a partly loaded database counts as "already loaded" on the next start, rebuild it (`docs/DEPLOYMENT.md`, section 6.3). Database error text is never printed, since it can echo patient fields. Only the kind of error and its code are shown.
+
+### Render operator checklist
+
+For someone with access to the Render service `clinic-emr` who has not seen the code. Never paste a password into chat, email, GitHub or a document.
+
+1. **Configure the temporary variables.** Render > `clinic-emr` > **Environment** > **Add Environment Variable**: the seven rows in step 3B.2 (`DEMO_DOCTOR_USERNAME`, `DEMO_DOCTOR_EMAIL`, `DEMO_DOCTOR_PASSWORD`, `DEMO_SECRETARY_USERNAME`, `DEMO_SECRETARY_EMAIL`, `DEMO_SECRETARY_PASSWORD`, optional `DEMO_DOCTOR_FULL_NAME` / `DEMO_CLINIC_IDS`). Generate each password with the command in step 3A.1 and keep it only in a password manager.
+2. **Deploy.** Click **Save and deploy**. In **Events**, wait for **Deploy live**. Then open `/health/ready` on the site: it shows `"status":"ready"`.
+3. **Read the logs.** **Logs**, search `[demo-provisioning]`. Success looks like:
+   ```
+   [demo-provisioning] Created demo accounts <doctor> (doctor) and <secretary> (secretary). Each must enroll an authenticator and replace its temporary password at first sign-in.
+   [demo-provisioning] SUCCESS: both demo accounts were created. Next: sign in with each one (see DEV4-DEMO.md).
+   [demo-provisioning] ACTION NEEDED: a temporary password is still set in the environment. ...
+   ```
+   Any `FAILED` line: go to [If provisioning fails](#if-provisioning-fails). No password ever appears in these lines.
+4. **Verify the doctor and the secretary can sign in.** Each person, on the live site, enters their username and temporary password.
+5. **Verify MFA enrollment and the mandatory password change.** The site shows a setup key. Add it to an authenticator app, then type the six-digit code. The **Set a new password** screen appears and nothing else can be opened. Enter the temporary password and a new one. The dashboard opens. The secretary can choose only her assigned clinics and has no **User Accounts** menu.
+6. **Remove the temporary secrets, right after step 5 succeeds for both.** **Environment** > delete `DEMO_DOCTOR_PASSWORD`, `DEMO_SECRETARY_PASSWORD`, `DEMO_DOCTOR_EMAIL`, `DEMO_SECRETARY_EMAIL` > **Save and deploy** (this restarts the service; **Save only** would not). The accounts are not touched. Logs then show `[demo-provisioning] SKIPPED`.
+7. **Verify the accounts still work.** After **Deploy live**, each person signs out and signs in again with their own password and a fresh code. No setup key and no password-change screen appear. As the doctor, **Audit Log** > **Verify chain** shows the chain intact.
+8. **If anything failed,** follow the matching row of [If provisioning fails](#if-provisioning-fails), then repeat from step 2. Record the result in the sign-off table below.
 
 ### Sign-off record
 
@@ -98,7 +163,9 @@ Record date, deployment commit and who checked. Never record a password or setup
 | Secretary: same, plus three demo clinics | | | | |
 | Reused and wrong codes refused | | | | |
 | `apacio` and `frontdesk` refused | | | | |
-| Temporary password variables deleted from Render | | | | |
+| Temporary password variables deleted from Render, logs show `[demo-provisioning] SKIPPED` | | | | |
+| Both accounts sign in again after that deploy | | | | |
+| Audit Log: two `DEMO_ACCOUNT_PROVISIONED` entries by `SYSTEM`, **Verify chain** intact | | | | |
 | Path B: old `demo.doctor` and `demo.frontdesk` revoked | | | | |
 
 ## S07 and S09 handoff for Ven
