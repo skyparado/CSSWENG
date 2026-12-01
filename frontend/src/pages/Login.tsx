@@ -99,7 +99,23 @@ export default function Login({ onLogin }: { onLogin: (u: User) => void }) {
           )}
 
           {challenge ? <>
-            {challenge.setupKey && <p>In your authenticator app, add a time-based account for {username} using this setup key. <code aria-label="Authenticator setup key">{challenge.setupKey}</code></p>}
+            {challenge.setupKey ? (
+              // First sign-in, or the doctor reset this account's authenticator.
+              <div className="mfa-setup">
+                <p><strong>Set up your authenticator (one time only)</strong></p>
+                <ol>
+                  <li>On your own phone, install an authenticator app, for example Google Authenticator or Microsoft Authenticator.</li>
+                  <li>In the app, tap <strong>+</strong> (Add account), then <strong>Enter a setup key</strong>.</li>
+                  <li>For the account name type <strong>{username}</strong>. For the key type this code exactly:
+                    {' '}<code aria-label="Authenticator setup key">{challenge.setupKey}</code></li>
+                  <li>If asked, choose <strong>Time based</strong>. Then tap <strong>Add</strong>.</li>
+                  <li>The app now shows a 6-digit code that changes every 30 seconds. Type it below.</li>
+                </ol>
+                <p className="muted small">This key is shown only once. Do not photograph it or write it down where others can see it.</p>
+              </div>
+            ) : (
+              <p className="muted">Open the authenticator app on your phone and type the 6-digit code it shows for {username}. Lost your phone? Ask Dr. Pacio to reset your authenticator.</p>
+            )}
             <label htmlFor="mfa-code">Verification code</label>
             <input id="mfa-code" autoFocus inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6}
               value={code} onChange={e => setCode(e.target.value)} required />

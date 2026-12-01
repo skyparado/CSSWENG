@@ -109,6 +109,17 @@ export const userResetPasswordSchema = z.object({
 });
 export type UserResetPassword = z.infer<typeof userResetPasswordSchema>;
 
+/**
+ * Doctor clears another account's authenticator so a new person (or a new
+ * phone) can enroll. The doctor re-enters her own password to confirm, and
+ * sets a temporary password for the account at the same time.
+ */
+export const userResetAuthenticatorSchema = z.object({
+  doctorPassword: z.string().min(1).max(256),
+  password: passwordSchema,
+});
+export type UserResetAuthenticator = z.infer<typeof userResetAuthenticatorSchema>;
+
 /** List query: pagination + optional status/role filters. */
 export const userListQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),

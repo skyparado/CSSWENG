@@ -2,6 +2,7 @@ import type { Request, Response, NextFunction } from 'express';
 import { prisma } from '../prisma.js';
 import { isDevelopmentAccount } from './auth.service.js';
 import { HttpError } from '../http.js';
+import { bindAuthenticator } from './totp.js';
 
 /**
  * What an account with a pending forced password reset may still reach: set
@@ -21,6 +22,7 @@ const ALLOWED_WHILE_RESET_PENDING = new Set([
  *   - the account still exists
  *   - status is still ACTIVE
  *   - role still matches what the session was minted with
+ *   - the authenticator it verified with is still the one enrolled
  *
  * If any of those fail, the session is destroyed and the request is
  * rejected with 401. This means a doctor's revoke or role change takes
@@ -46,10 +48,14 @@ export async function refreshSessionUser(
   try {
     const user = await prisma.user.findUnique({
       where: { id: sessionUser.userId },
-      select: { id: true, email: true, username: true, status: true, role: true, mustResetPassword: true },
+      select: { id: true, email: true, username: true, status: true, role: true, mustResetPassword: true, mfaSecretEnc: true },
     });
 
-    if (!sessionUser.mfaVerified || !user || isDevelopmentAccount(user) || user.status !== 'ACTIVE' || user.role !== sessionUser.role) {
+    // The session must belong to the authenticator enrolled now. A doctor's
+    // authenticator reset clears it, which ends every session the old holder had.
+    const authenticatorChanged = !user?.mfaSecretEnc || sessionUser.mfaBinding !== bindAuthenticator(user.mfaSecretEnc);
+
+    if (!sessionUser.mfaVerified || authenticatorChanged || !user || isDevelopmentAccount(user) || user.status !== 'ACTIVE' || user.role !== sessionUser.role) {
       // Account is gone, no longer active, or the role was changed. Kill
       // the session before responding so the stale cookie is useless.
       req.session.destroy(() => undefined);

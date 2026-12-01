@@ -1,0 +1,206 @@
+============================================================
+ DEMO TABLET SETUP - LOCK THE TABLET TO PATIENT INTAKE (S16)
+============================================================
+
+What this does:
+  The tablet shows ONLY the patient intake form. The patient
+  cannot leave the browser, open other apps, or see staff pages.
+  Staff need a PIN/passcode to unlock it.
+
+Live demo site:  https://clinic-emr-z1nw.onrender.com
+Use synthetic (fake) patients only.
+
+Supported tablets:
+  - Android tablet in Chrome   (tested: HONOR Pad X9a)  -> PART B
+  - iPad in Safari (iPadOS 16+)                          -> PART C
+
+Do PART A first, then PART B or PART C for your tablet.
+
+The same steps are in the app: S16 "Patient Intake" >
+"How to lock the tablet (step by step)".
+Full reference: DEV4-DEMO.md, section "Intake tablet setup".
+
+
+------------------------------------------------------------
+ PART A - ONE-TIME SETUP (EVERY TABLET)
+------------------------------------------------------------
+
+[ ] A1. Set a device PIN/passcode that only staff know.
+        Do NOT register a patient's face or fingerprint.
+
+[ ] A2. Turn OFF saved passwords and autofill in the browser
+        (so one patient's details never pop up for the next).
+
+        Chrome:
+          Settings > Password Manager ............ OFF
+          Settings > Addresses and more .......... OFF
+          Settings > Payment methods ............. OFF
+
+        Safari:
+          Settings > Apps > Safari > AutoFill .... all OFF
+          Settings > Passwords > Password Options >
+            AutoFill Passwords and Passkeys ...... OFF
+
+[ ] A3. Keep the staff page (S16 "Patient Intake") on a
+        SEPARATE staff device (laptop/desktop). The tablet
+        only ever shows the patient form.
+
+
+------------------------------------------------------------
+ PART B - ANDROID TABLET (CHROME): SCREEN PINNING
+------------------------------------------------------------
+
+One-time:
+[ ] B1. Turn on screen pinning AND require the PIN to unpin.
+        Where to find it depends on the brand:
+
+          HONOR / MagicOS:  Settings > Security > More settings
+                            > Screen pinning
+          Pixel / stock:    Settings > Security & privacy >
+                            More security settings > App pinning
+          Samsung:          Settings > Security and privacy >
+                            Other security settings > Pin windows
+          Other brands:     search Settings for "pin"
+
+        Then turn ON "Ask for PIN before unpinning"
+        (or "Lock device when unpinning").
+
+Each patient: see PART D first to get the link, then:
+[ ] B2. In Chrome, open a New Incognito tab.
+[ ] B3. Open the intake link from S16.
+[ ] B4. Open Recents (square button / swipe up and hold).
+[ ] B5. Tap the Chrome icon above its card > tap "Pin".
+[ ] B6. Hand the tablet to the patient.
+
+To unlock (staff only):
+[ ] B7. Hold Back + Recents together
+        (gesture navigation: swipe up and hold), enter the PIN.
+
+Note: Pinning keeps the patient inside Chrome, but Chrome's
+address bar can still be used. Pull-down-to-refresh is already
+blocked by the intake page, so answers are not lost.
+
+
+------------------------------------------------------------
+ PART C - iPAD (SAFARI): GUIDED ACCESS
+------------------------------------------------------------
+
+One-time:
+[ ] C1. Settings > Accessibility > Guided Access ...... ON
+[ ] C2. Passcode Settings > Set Guided Access Passcode
+        -> pick a staff-only code (different from the
+           device passcode). Leave Face ID/Touch ID OFF.
+[ ] C3. Accessibility Shortcut -> make sure Guided Access
+        is selected (triple-click starts/ends it).
+[ ] C4. Time Limits: both alerts OFF.
+        Settings > Display & Brightness > Auto-Lock: Never
+        (the form expires by itself after 30 idle minutes).
+
+Each patient: see PART D first to get the link, then:
+[ ] C5. In Safari, open a Private tab.
+[ ] C6. Open the intake link from S16.
+[ ] C7. Triple-click the top button (or Home button)
+        > choose "Guided Access".
+[ ] C8. With your finger, draw a circle around the Safari
+        address bar and tab bar. They turn grey = disabled.
+[ ] C9. Tap "Options" (bottom left) and set:
+          Top/Side Button ......... OFF
+          Volume Buttons .......... OFF
+          Motion .................. OFF  (keeps the grey areas
+                                           in the right place)
+          Software Keyboards ...... ON   (patient types)
+          Touch ................... ON
+          Dictionary Lookup ....... OFF
+          Time Limit .............. OFF
+[ ] C10. Tap "Start". Hand the iPad to the patient.
+
+To unlock (staff only):
+[ ] C11. Triple-click the top (or Home) button, enter the
+         Guided Access passcode, tap "End".
+[ ] C12. Close the Private tab.
+
+Note: Safari's swipe-from-edge Back gesture can't be disabled.
+If the patient does it, the app shows "Intake locked" instead
+of any staff page.
+
+
+------------------------------------------------------------
+ PART D - STAFF: START A SESSION FOR EACH PATIENT
+------------------------------------------------------------
+
+On the STAFF device:
+[ ] D1. Sign in and choose the active clinic.
+[ ] D2. Go to S16 "Patient Intake".
+[ ] D3. Under "Hand a tablet to a patient", click
+        "Start intake session".
+[ ] D4. Click "Copy link" (or read the address shown) and
+        open it on the tablet (PART B2-B3 or C5-C6).
+        - The link IS the login. Never send it outside the clinic.
+        - It expires after 30 minutes.
+        - Use a NEW link for every patient.
+[ ] D5. Lock the tablet (PART B4-B5 or C7-C10) and hand it over.
+
+What the app already does by itself:
+  - Opening the intake link logs out any staff login in that
+    browser.
+  - Back, reload, or typing a staff address shows the
+    "Intake locked" screen.
+
+
+------------------------------------------------------------
+ PART E - DURING AND AFTER EACH PATIENT
+------------------------------------------------------------
+
+[ ] E1. If the tablet says "Please see the secretary":
+        - Check the patient's ID (away from the tablet).
+        - In S16, click "Refresh sessions" under Recent sessions.
+        - Check the candidate chart, then choose
+          "Use verified chart" or "Register separately".
+        - The patient continues on the tablet.
+[ ] E2. If the patient leaves without finishing:
+        click "Cancel session" in S16.
+[ ] E3. After submit or cancel: check the patient's answers
+        are gone from the tablet screen.
+[ ] E4. Unlock the tablet (B7 or C11-C12) before using it for
+        anything else.
+[ ] E5. Review the submission in S16 "Review queue"
+        (Needs review tab).
+
+
+------------------------------------------------------------
+ PART F - QUICK CHECK THAT THE LOCK WORKS (QA)
+------------------------------------------------------------
+
+With the tablet locked and the form open, try each one.
+Expected result: nothing leaves the form; unlocking needs the
+staff PIN/passcode.
+
+  Android:
+  [ ] Home button / gesture        -> stays on form
+  [ ] Recents button / gesture     -> stays on form
+  [ ] Back                          -> "Intake locked"
+  [ ] Unpin gesture                -> asks for PIN
+  [ ] Pull down on the form        -> does NOT reload
+
+  iPad:
+  [ ] Top button                   -> does nothing
+  [ ] Home gesture (swipe up)      -> stays on form
+  [ ] Tap the greyed address bar   -> does nothing
+  [ ] Rotate the iPad              -> stays locked
+  [ ] Swipe from left edge (Back)  -> "Intake locked"
+  [ ] Triple-click to end          -> asks for passcode
+
+Record for each device: model, OS version, browser version,
+deployment commit, date, pass/fail (table in DEV4-DEMO.md,
+"QA 2 sign-off").
+
+
+------------------------------------------------------------
+ TESTING AGAINST A LOCAL COPY (OPTIONAL, DEVELOPERS)
+------------------------------------------------------------
+
+The tablet can't open "localhost" on your laptop. Instead:
+  1. Run:  npm run dev --workspace frontend -- --host
+  2. Put the laptop and tablet on the same private Wi-Fi.
+  3. On the tablet open:  http://<laptop-ip>:5173
+  Fake data only. Plain HTTP is for this local test only.

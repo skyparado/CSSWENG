@@ -8,6 +8,8 @@ export function newAuthenticatorKey(): string {
 }
 
 export const bindPassword = (hash: string) => createHash('sha256').update(hash).digest('hex');
+/** Ties a signed-in session to the enrolled authenticator, so clearing it ends the session. */
+export const bindAuthenticator = (encryptedKey: string) => createHash('sha256').update('mfa:' + encryptedKey).digest('hex');
 
 export function authenticatorCode(secret: string, step: number): string {
   const bits = Array.from(secret, c => alphabet.indexOf(c).toString(2).padStart(5, '0')).join('');

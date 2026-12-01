@@ -1,7 +1,7 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { encrypt, decrypt } from '../lib/fieldCrypto.js';
-import { bindPassword, newAuthenticatorKey, matchingStep } from './totp.js';
+import { bindAuthenticator, bindPassword, newAuthenticatorKey, matchingStep } from './totp.js';
 import rateLimit from 'express-rate-limit';
 import {
   changePasswordSchema,
@@ -146,7 +146,7 @@ authRouter.post('/mfa', loginRateLimiter, validate(z.object({ code: z.string().r
   });
   if (!verified.count) throw expired();
   await regenerate(req);
-  req.session.user = { userId: user.id, role: user.role, mfaVerified: true };
+  req.session.user = { userId: user.id, role: user.role, mfaVerified: true, mfaBinding: bindAuthenticator(encrypted) };
   await persist(req);
   recordEvent(req, res, { action: AuditActions.LOGIN_SUCCESS, resourceType: 'User', resourceId: user.id,
     actor: { userId: user.id, userEmail: user.email, userRole: user.role }, metadata: { mfa: true } });

@@ -146,6 +146,14 @@ export const adminApi = {
   revokeUser: (id: string) => call<AdminUser>('POST', `/api/users/${id}/revoke`),
   reinstateUser: (id: string) => call<AdminUser>('POST', `/api/users/${id}/reinstate`),
   unlockUser: (id: string) => call<AdminUser>('POST', `/api/users/${id}/unlock`),
+  /**
+   * Clear the account's authenticator and set a temporary password, so the
+   * next person to sign in with it sets up their own authenticator. The
+   * doctor confirms with her own password.
+   */
+  resetAuthenticator: (id: string, doctorPassword: string, password: string) =>
+    call<AdminUser>('POST', `/api/users/${id}/reset-authenticator`, { doctorPassword, password }),
+
   resetPassword: (id: string, password: string) =>
     call<AdminUser>('POST', `/api/users/${id}/reset-password`, { password }),
 

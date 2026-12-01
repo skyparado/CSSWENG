@@ -6,7 +6,9 @@ import {
   userResetPasswordSchema,
   userApproveSchema,
   userAssignClinicsSchema,
+  userResetAuthenticatorSchema,
   idParamSchema,
+  type UserResetAuthenticator,
   type UserApprove,
   type UserAssignClinics,
 } from '@clinic/schemas';
@@ -22,6 +24,7 @@ import {
   listUsers,
   rejectUser,
   reinstateUser,
+  resetAuthenticator,
   resetPassword,
   revokeUser,
   unlockUser,
@@ -269,6 +272,35 @@ usersRouter.post(
       resourceType: 'User',
       resourceId: user.id,
       metadata: { email: user.email, byDoctor: true },
+    });
+    res.json(user);
+  }),
+);
+
+/**
+ * POST /api/users/:id/reset-authenticator — clear the account's enrolled
+ * authenticator and set a temporary password, so whoever signs in next with
+ * that password enrolls a new authenticator. The doctor confirms with her own
+ * password. Ends the account's existing sessions.
+ */
+usersRouter.post(
+  '/:id/reset-authenticator',
+  validate(idParamSchema, 'params'),
+  validate(userResetAuthenticatorSchema),
+  asyncHandler(async (req, res) => {
+    const { doctorPassword, password } = req.body as UserResetAuthenticator;
+    const { user, hadAuthenticator } = await resetAuthenticator(
+      req.params.id,
+      actingDoctorId(req),
+      doctorPassword,
+      password,
+    );
+    // Who, whom and when. Never the passwords or the key.
+    recordEvent(req, res, {
+      action: AuditActions.MFA_RESET,
+      resourceType: 'User',
+      resourceId: user.id,
+      metadata: { email: user.email, hadAuthenticator, temporaryPasswordSet: true },
     });
     res.json(user);
   }),
