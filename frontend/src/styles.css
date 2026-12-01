@@ -708,6 +708,12 @@ fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; }
 .swatch[aria-checked='true'] { border-color: var(--navy); box-shadow: 0 0 0 2px #fff inset; }
 
 /* Mid grey so a white stroke is visible against the surround, not just the image. */
+.annotate-toolbar > .annotate-hint { flex: 1 0 100%; margin: 0; }
+.annotate-toolbar .row input { min-width: 0; }
+.annotate-canvas.tool-move canvas { cursor: grab; }
+.annotate-canvas.tool-erase canvas { cursor: cell; }
+.annotate-canvas.tool-text canvas { cursor: text; }
+
 .annotate-canvas { display: inline-block; background: #6b7280; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; line-height: 0; }
 
 .layer-strip { list-style: none; margin: 0; padding: 0; display: flex; gap: 8px; flex-wrap: wrap; }
