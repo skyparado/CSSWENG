@@ -15,7 +15,6 @@
  *   - `// app-encrypted`    AES-256-GCM written by src/lib/fieldCrypto.ts
  */
 import { readFileSync, writeFileSync } from 'node:fs';
-import { execSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -225,14 +224,9 @@ function relationships(models) {
   return rows;
 }
 
-let commit = 'working tree';
-try {
-  commit = execSync('git rev-parse --short HEAD', { cwd: root }).toString().trim();
-} catch { /* not a git checkout */ }
-
 const allModels = blocks('model');
 const NOTE =
-  'Generated from backend/prisma/schema.prisma at commit ' + commit + ' by `node scripts/data-dictionary.mjs`. ' +
+  'Generated from backend/prisma/schema.prisma by `node scripts/data-dictionary.mjs`. ' +
   'Do not hand-edit: run the script again. Table and column names are the names the database actually uses: ' +
   'the Prisma schema declares no @@map, so every table is created with its model name, quoted and ' +
   'case-sensitive, for example "ExamFinding".';
@@ -291,8 +285,10 @@ const text = out.join('\n');
 
 if (process.argv.includes('--check')) {
   const current = readFileSync(OUT, 'utf8');
-  const strip = (s) => s.replace(/at commit \w+/, 'at commit X');
-  if (strip(current) !== strip(text)) {
+  // The output is a pure function of the schema, so this is an exact compare.
+  // It used to carry the generating commit, which made --check fail on CI:
+  // the file is written at one commit and verified at another.
+  if (current !== text) {
     console.error('docs/data-dictionary.md is out of date. Run: node scripts/data-dictionary.mjs');
     process.exit(1);
   }

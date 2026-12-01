@@ -1,6 +1,6 @@
 ## 1.2 Table Summary
 
-Generated from backend/prisma/schema.prisma at commit 9b7137b by `node scripts/data-dictionary.mjs`. Do not hand-edit: run the script again. Table and column names are the names the database actually uses: the Prisma schema declares no @@map, so every table is created with its model name, quoted and case-sensitive, for example "ExamFinding". The Module column names the SDD component that owns the table.
+Generated from backend/prisma/schema.prisma by `node scripts/data-dictionary.mjs`. Do not hand-edit: run the script again. Table and column names are the names the database actually uses: the Prisma schema declares no @@map, so every table is created with its model name, quoted and case-sensitive, for example "ExamFinding". The Module column names the SDD component that owns the table.
 
 | Table Name | Description | Module |
 |---|---|---|
@@ -141,7 +141,7 @@ Every foreign key in the schema. Cardinality is 1 : 0..1 where the foreign key i
 
 ## 1.4 Data Dictionary
 
-Generated from backend/prisma/schema.prisma at commit 9b7137b by `node scripts/data-dictionary.mjs`. Do not hand-edit: run the script again. Table and column names are the names the database actually uses: the Prisma schema declares no @@map, so every table is created with its model name, quoted and case-sensitive, for example "ExamFinding". A Yes under Encrypted means the column holds ciphertext, written either by prisma-field-encryption or by src/lib/fieldCrypto.ts before the value reaches the database. Encrypted columns cannot be searched, so each searchable field also has a keyed HMAC blind index, the *Idx columns.
+Generated from backend/prisma/schema.prisma by `node scripts/data-dictionary.mjs`. Do not hand-edit: run the script again. Table and column names are the names the database actually uses: the Prisma schema declares no @@map, so every table is created with its model name, quoted and case-sensitive, for example "ExamFinding". A Yes under Encrypted means the column holds ciphertext, written either by prisma-field-encryption or by src/lib/fieldCrypto.ts before the value reaches the database. Encrypted columns cannot be searched, so each searchable field also has a keyed HMAC blind index, the *Idx columns.
 
 ### Patient
 
