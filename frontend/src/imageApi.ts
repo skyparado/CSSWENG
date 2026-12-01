@@ -33,7 +33,8 @@ export interface ClinicalImage {
 export type Shape =
   | { kind: 'pen'; points: number[]; color: string; width: number }
   | { kind: 'arrow'; points: number[]; color: string; width: number }
-  | { kind: 'text'; x: number; y: number; text: string; color: string; fontSize: number };
+  | { kind: 'text'; x: number; y: number; text: string; color: string; fontSize: number }
+  | { kind: 'circle'; x: number; y: number; radiusX: number; radiusY: number; color: string; width: number };
 
 /** The shape of ImageAnnotation.konvaData. Versioned so older layers still open. */
 export interface AnnotationData {

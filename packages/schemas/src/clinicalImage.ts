@@ -78,6 +78,8 @@ export const drawingSchema = z.object({
     z.object({ kind: z.literal('arrow'), points: z.array(z.number().finite()).length(4), ...style }),
     z.object({ kind: z.literal('text'), x: z.number().finite(), y: z.number().finite(), text: z.string().min(1).max(60),
       color: style.color, fontSize: z.number().positive().max(512) }),
+    z.object({ kind: z.literal('circle'), x: z.number().finite(), y: z.number().finite(),
+      radiusX: z.number().nonnegative().max(1e5), radiusY: z.number().nonnegative().max(1e5), ...style }),
   ])),
 });
 export const templateCommitSchema = imageContextSchema.extend({
