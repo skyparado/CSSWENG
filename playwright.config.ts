@@ -1,4 +1,9 @@
+import { existsSync } from 'node:fs';
 import { defineConfig, devices } from '@playwright/test';
+
+// The e2e helpers open Prisma directly, so they need backend/.env (DATABASE_URL etc.).
+// Values already set in the shell win.
+if (existsSync('backend/.env')) process.loadEnvFile('backend/.env');
 
 /**
  * End-to-end tests (e2e/). They expect the seeded dev data (npm run db:seed)
