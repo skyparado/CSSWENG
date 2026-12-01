@@ -374,6 +374,7 @@ model User {
   clinics            UserClinic[]
   medicineDecisions  ReportedMedicineDecision[]
   approvedReferences MedicationReference[]
+  approvedLookups    ClinicalLookup[]           @relation("LookupApprovedBy")
   appointmentEvents  AppointmentEvent[]
   walkInsApproved    Appointment[]              @relation("WalkInApprovedBy")
   documentDeliveries DocumentDelivery[]
@@ -1280,4 +1281,28 @@ model MedicationReference {
   approvedAt   DateTime @default(now())
   approvedById String
   approvedBy   User     @relation(fields: [approvedById], references: [id], onDelete: Restrict)
+}
+
+enum LookupKind {
+  EXAM_FIELD
+  LAB_TEST
+}
+
+/// A clinical lookup list the Doctor maintains herself, without a release
+/// (SRS 4.2). Versions are immutable: publishing an edit writes the next
+/// version rather than changing a row, so a finding recorded under version 2
+/// still resolves the units and rules that were in force when it was taken.
+/// Version 1 is the list bundled in @clinic/schemas, so an empty table behaves
+/// exactly as the hardcoded list did.
+model ClinicalLookup {
+  kind         LookupKind
+  version      Int
+  /// The list itself. Shape depends on kind; validated by @clinic/schemas
+  /// before it is written, never trusted on read.
+  data         Json
+  approvedAt   DateTime   @default(now())
+  approvedById String
+  approvedBy   User       @relation("LookupApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+
+  @@id([kind, version])
 }

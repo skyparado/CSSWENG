@@ -1,7 +1,8 @@
 import EyeTemplatePicker from '../EyeTemplatePicker';
 import { imagesPath } from '../imageApi';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { EXAM_FIELDS, ExamFindingSchema, type ComparisonResponse } from '@clinic/schemas';
+import { examFieldsFromRows, examFindingSchemaFor, type ComparisonResponse } from '@clinic/schemas';
+import { api, type ExamFieldRow } from '../api';
 import {
   ClinicalApiError,
   clinicalApi,
@@ -21,8 +22,11 @@ import { AllergyBanner, Crumbs, patientLine } from './PatientParts';
 
 const SIGNED_NOTE_HELP = 'Once signed, the note is locked. Later corrections are added as dated addenda.';
 
-type FieldKey = keyof typeof EXAM_FIELDS;
-const FIELDS = Object.keys(EXAM_FIELDS) as FieldKey[];
+/**
+ * A field key is whatever the Doctor has published, so it is a plain string
+ * rather than a union over a constant.
+ */
+type FieldKey = string;
 const EYES: Array<Exclude<Eye, 'OU'>> = ['OD', 'OS'];
 const AUTOSAVE_MS = 1500;
 
@@ -30,7 +34,8 @@ type Draft = Pick<NoteContent, 'subjective' | 'assessment' | 'plan' | 'diagnosis
 const EMPTY_DRAFT: Draft = { subjective: null, assessment: null, plan: null, diagnosisItems: [] };
 
 const cellKey = (field: string, eye: string) => `${field}:${eye}`;
-const defaultUnit = (field: FieldKey) => EXAM_FIELDS[field].units[0] ?? null;
+const defaultUnitIn = (rows: ExamFieldRow[], field: FieldKey) =>
+  rows.find((r) => r.key === field)?.units[0] ?? null;
 
 /** Previous visit's value for each field and eye, from the comparison endpoint. */
 function previousValues(cmp: ComparisonResponse | undefined, visitDate: string) {
@@ -78,14 +83,17 @@ export default function ConsultationNote({
   const saveFailed = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>();
   const saving = useRef<Promise<Note | null>>(Promise.resolve(null));
+  /** The examination rows the Doctor has published. Drawn in this order. */
+  const [examRows, setExamRows] = useState<ExamFieldRow[]>([]);
   const latest = useRef({ draft, note });
   latest.current = { draft, note };
 
   const load = useCallback(async () => {
-    const [s, enc, f] = await Promise.all([
+    const [s, enc, f, lookup] = await Promise.all([
       clinicalApi.summary(patientId),
       clinicalApi.encounter(encounterId),
       clinicalApi.findings(encounterId),
+      api.examFields(),
     ]);
     if (enc.patientId !== s.patient.id) throw new Error('This visit does not belong to the selected patient.');
     const cmp = await clinicalApi.comparison(patientId, { show: 'exam', currentEncounterId: encounterId }).catch(() => undefined);
@@ -98,11 +106,21 @@ export default function ConsultationNote({
     }
     const current = new Map(f.items.filter((x) => !x.superseded).map((x) => [cellKey(x.fieldName, x.eye), x]));
     setFindings(current);
+    setExamRows(lookup.rows);
     const initial: Record<string, { value: string; unit: string | null }> = {};
-    for (const field of FIELDS)
+    // Rows no longer on the published list still appear if this visit has a
+    // value for them, so an older note stays readable and editable.
+    const retired = [...current.keys()]
+      .map((k) => k.split(':')[0]!)
+      .filter((key) => !lookup.rows.some((r) => r.key === key));
+    const keys = [...lookup.rows.map((r) => r.key), ...new Set(retired)];
+    for (const field of keys)
       for (const eye of EYES) {
         const x = current.get(cellKey(field, eye));
-        initial[cellKey(field, eye)] = { value: x?.valueText ?? '', unit: x?.unit ?? defaultUnit(field) };
+        initial[cellKey(field, eye)] = {
+          value: x?.valueText ?? '',
+          unit: x?.unit ?? defaultUnitIn(lookup.rows, field),
+        };
       }
     setCells(initial);
     setPrevious(previousValues(cmp, enc.visitDate));
@@ -173,13 +191,35 @@ export default function ConsultationNote({
   const signed = note?.status === 'SIGNED';
   const locked = signed || encounter.status === 'SIGNED';
 
+  /**
+   * Rows to draw: the published list, plus any row this visit already has a
+   * value for that has since been taken off the list. A retired row keeps the
+   * label and units it was recorded with, read from the finding itself.
+   */
+  const visibleFields = (() => {
+    const out = examRows.map((r) => ({
+      field: r.key,
+      def: { label: r.label, units: r.units, numeric: r.numeric, allowsOU: r.allowsOU },
+    }));
+    const onList = new Set(examRows.map((r) => r.key));
+    for (const f of findings.values()) {
+      if (onList.has(f.fieldName)) continue;
+      onList.add(f.fieldName);
+      out.push({
+        field: f.fieldName,
+        def: { label: f.label, units: f.unit ? [f.unit] : [], numeric: false, allowsOU: f.eye === 'OU' },
+      });
+    }
+    return out;
+  })();
+
   /** Save one examination cell when the doctor leaves it. Empty removes the finding. */
   const saveCell = async (field: FieldKey, eye: Exclude<Eye, 'OU'>) => {
     const key = cellKey(field, eye);
     const cell = cells[key]!;
     const existing = findings.get(key);
     const value = cell.value.trim();
-    if (value === (existing?.valueText ?? '') && (cell.unit ?? null) === (existing?.unit ?? defaultUnit(field))) return;
+    if (value === (existing?.valueText ?? '') && (cell.unit ?? null) === (existing?.unit ?? defaultUnitIn(examRows, field))) return;
 
     const body = { eye, fieldName: field, valueText: value, unit: cell.unit };
     try {
@@ -187,7 +227,7 @@ export default function ConsultationNote({
         if (existing) await clinicalApi.deleteFinding(encounterId, existing.id);
         findings.delete(key);
       } else {
-        const check = ExamFindingSchema.safeParse(body);
+        const check = examFindingSchemaFor(examFieldsFromRows(examRows)).safeParse(body);
         if (!check.success) throw new Error(check.error.issues[0]?.message ?? 'Invalid value');
         const saved = existing
           ? await clinicalApi.replaceFinding(encounterId, existing.id, body)
@@ -306,8 +346,7 @@ export default function ConsultationNote({
                 </tr>
               </thead>
               <tbody>
-                {FIELDS.map((field) => {
-                  const def = EXAM_FIELDS[field];
+                {visibleFields.map(({ field, def }) => {
                   return (
                     <tr key={field}>
                       <th scope="row">

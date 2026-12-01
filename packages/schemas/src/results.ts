@@ -10,7 +10,7 @@ import { isoDate } from "./patients.js";
 
 export const EXAM_LOOKUP_VERSION = 1;
 
-interface ExamFieldDef {
+export interface ExamFieldDef {
   label: string;
   /** Accepted units. Empty: the field is free text and takes no unit. */
   units: readonly string[];
@@ -19,6 +19,9 @@ interface ExamFieldDef {
   /** OU (both eyes) is a valid measurement for this field. */
   allowsOU: boolean;
 }
+
+/** A field list as the Doctor maintains it, in display order. */
+export type ExamFieldList = Record<string, ExamFieldDef>;
 
 /** Examination rows of S07, in display order. */
 export const EXAM_FIELDS = {
@@ -32,8 +35,81 @@ export const EXAM_FIELDS = {
 } as const satisfies Record<string, ExamFieldDef>;
 export type ExamFieldKey = keyof typeof EXAM_FIELDS;
 
-export const examFieldDef = (fieldName: string): ExamFieldDef | undefined =>
-  (EXAM_FIELDS as Record<string, ExamFieldDef>)[fieldName];
+/**
+ * Look a field up in a published list, or in the bundled baseline when none is
+ * supplied. Callers that have loaded the active list should pass it, so a field
+ * the Doctor added is not treated as unknown.
+ */
+export const examFieldDef = (
+  fieldName: string,
+  fields: ExamFieldList = EXAM_FIELDS as ExamFieldList,
+): ExamFieldDef | undefined => fields[fieldName];
+
+/** A field key as stored: upper snake case, so "Anterior chamber" matches. */
+export const normalizeFieldKey = (name: string): string =>
+  name.trim().toUpperCase().replace(/[\s-]+/g, "_");
+
+/**
+ * What the Doctor is allowed to publish as the examination field list. Checked
+ * before a new version is written and never trusted on read, because the row is
+ * JSON and an older version may predate a rule added here.
+ */
+export const ExamFieldListSchema = z
+  .array(
+    z.object({
+      /** Stored key. Generated from the label for a new row, then fixed. */
+      key: z
+        .string()
+        .trim()
+        .min(1)
+        .max(100)
+        .transform(normalizeFieldKey)
+        .refine((k) => /^[A-Z0-9_]+$/.test(k), "Use letters, numbers and spaces only"),
+      label: z.string().trim().min(1).max(60),
+      units: z.array(z.string().trim().min(1).max(30)).max(8).default([]),
+      numeric: z.boolean().default(false),
+      allowsOU: z.boolean().default(false),
+    }),
+  )
+  .min(1, "Keep at least one examination row")
+  .max(40, "That is more rows than the examination screen can show")
+  .superRefine((rows, ctx) => {
+    const seen = new Set<string>();
+    rows.forEach((row, i) => {
+      if (seen.has(row.key)) {
+        ctx.addIssue({ code: "custom", path: [i, "key"], message: `${row.label} is already in the list` });
+      }
+      seen.add(row.key);
+      // A numeric field the form cannot attach a unit to cannot be charted, so
+      // the two settings would silently disagree.
+      if (row.numeric && row.units.length === 0) {
+        ctx.addIssue({
+          code: "custom",
+          path: [i, "units"],
+          message: "A charted row needs at least one unit",
+        });
+      }
+    });
+  });
+export type ExamFieldListInput = z.infer<typeof ExamFieldListSchema>;
+
+/** Rows as published -> the keyed list the form and the validator use. */
+export function examFieldsFromRows(rows: ExamFieldListInput): ExamFieldList {
+  const out: ExamFieldList = {};
+  for (const row of rows) {
+    out[row.key] = { label: row.label, units: row.units, numeric: row.numeric, allowsOU: row.allowsOU };
+  }
+  return out;
+}
+
+/** The bundled baseline as publishable rows, which is what version 1 means. */
+export const BASELINE_EXAM_ROWS: ExamFieldListInput = Object.entries(EXAM_FIELDS).map(([key, def]) => ({
+  key,
+  label: def.label,
+  units: [...def.units],
+  numeric: def.numeric,
+  allowsOU: def.allowsOU,
+}));
 
 export const LAB_LOOKUP_VERSION = 1;
 
@@ -158,8 +234,12 @@ const examFindingBase = z.object({
 });
 
 /** Unit, eye and value rules for one finding. Used for create, replace and amend. */
-function checkFinding(f: z.infer<typeof examFindingBase>, ctx: z.RefinementCtx) {
-  const def = examFieldDef(f.fieldName);
+function checkFinding(
+  f: z.infer<typeof examFindingBase>,
+  ctx: z.RefinementCtx,
+  fields: ExamFieldList = EXAM_FIELDS as ExamFieldList,
+) {
+  const def = examFieldDef(f.fieldName, fields);
   if (!def) {
     if (f.eye === "OU") ctx.addIssue({ code: "custom", path: ["eye"], message: "Record each eye separately" });
     return;
@@ -185,8 +265,16 @@ function checkFinding(f: z.infer<typeof examFindingBase>, ctx: z.RefinementCtx) 
   }
 }
 
-/** Add a finding to an open visit, or replace one (PUT) while the visit is open. */
-export const ExamFindingSchema = examFindingBase.superRefine(checkFinding);
+/**
+ * Add a finding to an open visit, or replace one (PUT) while the visit is open,
+ * checked against a supplied field list. The server passes the active published
+ * list so a row the Doctor added validates like a built-in one.
+ */
+export const examFindingSchemaFor = (fields: ExamFieldList) =>
+  examFindingBase.superRefine((f, ctx) => checkFinding(f, ctx, fields));
+
+/** Bound to the bundled baseline, for callers with no list loaded. */
+export const ExamFindingSchema = examFindingSchemaFor(EXAM_FIELDS as ExamFieldList);
 export type ExamFindingInput = z.infer<typeof ExamFindingSchema>;
 
 /**
@@ -200,9 +288,12 @@ export const AmendExamFindingSchema = z.object({
 export type AmendExamFindingInput = z.infer<typeof AmendExamFindingSchema>;
 
 /** Re-check an amendment against its original's field and eye. */
-export const amendedFindingSchema = (original: { eye: z.infer<typeof EyeSchema>; fieldName: string }) =>
+export const amendedFindingSchema = (
+  original: { eye: z.infer<typeof EyeSchema>; fieldName: string },
+  fields: ExamFieldList = EXAM_FIELDS as ExamFieldList,
+) =>
   AmendExamFindingSchema.superRefine((a, ctx) =>
-    checkFinding({ ...a, eye: original.eye, fieldName: original.fieldName }, ctx),
+    checkFinding({ ...a, eye: original.eye, fieldName: original.fieldName }, ctx, fields),
   );
 
 // ---------------------------------------------------------------------------

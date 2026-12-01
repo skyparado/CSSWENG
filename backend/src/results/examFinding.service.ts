@@ -1,16 +1,16 @@
 import {
-  EXAM_LOOKUP_VERSION,
   amendedFindingSchema,
   toLogMAR,
   type AmendExamFindingInput,
   type ExamFindingInput,
 } from "@clinic/schemas";
 import { encrypt } from "../lib/fieldCrypto.js";
+import { activeExamFields, examFieldsAtVersion } from "../clinicalLookups/lookup.service.js";
 import { EncounterError, isUniqueViolation, loadEncounter, requireDoctor } from "../encounters/encounter.service.js";
 import type { Actor } from "../patients/patient.service.js";
 import { supersededIds, toFinding } from "./results.mapper.js";
 
-type Db = Pick<typeof import("../prisma.js").prisma, "encounter" | "examFinding">;
+type Db = Pick<typeof import("../prisma.js").prisma, "encounter" | "examFinding" | "clinicalLookup">;
 
 const lockedError = () =>
   new EncounterError(409, "FINDINGS_LOCKED", "This visit is signed. Record an amendment instead.");
@@ -64,7 +64,8 @@ export async function listFindings(db: Db, encounterId: string, actor: Actor) {
     orderBy: [{ measuredAt: "asc" }, { recordedAt: "asc" }],
   });
   const superseded = supersededIds(rows, (r) => r.amendsFindingId);
-  return { items: rows.map((r) => toFinding(r, superseded.has(r.id))) };
+  const { fields } = await activeExamFields(db);
+  return { items: rows.map((r) => toFinding(r, superseded.has(r.id), fields)) };
 }
 
 /** Add a finding while the visit is open. */
@@ -72,6 +73,10 @@ export async function addFinding(db: Db, encounterId: string, input: ExamFinding
   requireDoctor(actor, "record examination findings");
   const enc = await loadEncounter(db, encounterId);
   if (enc.status === "SIGNED") throw lockedError();
+
+  // Stamped on the row so this finding keeps the units and rules that were in
+  // force when it was taken, even after the Doctor edits the list.
+  const active = await activeExamFields(db);
 
   try {
     const created = await db.examFinding.create({
@@ -81,13 +86,13 @@ export async function addFinding(db: Db, encounterId: string, input: ExamFinding
         clinicId: enc.clinicId,
         eye: input.eye,
         fieldName: input.fieldName,
-        lookupVersion: EXAM_LOOKUP_VERSION,
+        lookupVersion: active.version,
         recordedById: actor.id,
         ...valueData(input),
       },
     });
     // AUDIT (Lance): "finding.recorded"
-    return toFinding(created);
+    return toFinding(created, false, active.fields);
   } catch (err) {
     return lockedIfSigned(db, encounterId, err);
   }
@@ -158,8 +163,10 @@ export async function amendFinding(
   }
   const later = await db.examFinding.findFirst({ where: { amendsFindingId: findingId } });
   if (later) throw alreadyAmended(later.id);
-  // Unit and value rules depend on the original's field and eye.
-  const checked = amendedFindingSchema(original).parse(input);
+  // Unit and value rules depend on the original's field and eye, read from the
+  // list version the original was recorded under rather than today's list.
+  const asRecorded = await examFieldsAtVersion(db, original.lookupVersion);
+  const checked = amendedFindingSchema(original, asRecorded).parse(input);
 
   let created;
   try {
@@ -186,5 +193,5 @@ export async function amendFinding(
     throw err;
   }
   // AUDIT (Lance): "result.amended"
-  return toFinding(created);
+  return toFinding(created, false, asRecorded);
 }

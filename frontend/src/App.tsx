@@ -15,6 +15,7 @@ import PatientRegister from './pages/PatientRegister';
 import PatientChart from './pages/PatientChart';
 import ConsultationNote from './pages/ConsultationNote';
 import Comparison from './pages/Comparison';
+import ExamFieldMaintenance from './pages/ExamFieldMaintenance';
 import Login from './pages/Login';
 import ChangePassword from './pages/ChangePassword';
 import Users from './pages/Users';
@@ -68,6 +69,7 @@ const MENU: Array<{ label: string; path: string; doctorOnly?: boolean }> = [
   { label: 'Reports', path: '/reports' },
   { label: 'Rights Requests', path: '/rights-requests' },
   { label: 'User Accounts', path: '/users', doctorOnly: true },
+  { label: 'Examination List', path: '/exam-list', doctorOnly: true },
   { label: 'Audit Log', path: '/audit', doctorOnly: true },
 ];
 
@@ -241,6 +243,8 @@ function Routes() {
     page = doctor ? <Users /> : <p>Only the Doctor can manage staff accounts.</p>;
   else if (route === '/audit')
     page = doctor ? <AuditLog /> : <p>Only the Doctor can view the audit log.</p>;
+  else if (route === '/exam-list')
+    page = doctor ? <ExamFieldMaintenance /> : <p>Only the Doctor can change the examination list.</p>;
   else if (route.startsWith('/documents/new'))
     page = doctor ? <DocumentEditor /> : <p>Only the Doctor can prepare and sign documents.</p>;
   else {

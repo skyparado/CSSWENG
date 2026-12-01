@@ -100,7 +100,7 @@ function table(
   return api;
 }
 
-const MODELS = ["patient", "appointment", "user", "encounter", "clinicalNote", "examFinding", "labResult", "followUp", "problem"] as const;
+const MODELS = ["patient", "appointment", "user", "encounter", "clinicalNote", "examFinding", "labResult", "followUp", "problem", "clinicalLookup"] as const;
 type Model = (typeof MODELS)[number];
 
 export function createFakeDb() {
@@ -202,9 +202,12 @@ export function createFakeDb() {
   });
 
   const followUp = table("fu");
+  // Empty here, so the lookup service falls back to the examination list
+  // bundled in @clinic/schemas, which is what these tests expect.
+  const clinicalLookup = table("lookup");
   const problem = table("prob", { defaults: () => ({ diagnosisCode: null, eye: null, resolvedDate: null, resolvedById: null }) });
 
-  const models = { patient, appointment, user, encounter, clinicalNote, examFinding, labResult, followUp, problem };
+  const models = { patient, appointment, user, encounter, clinicalNote, examFinding, labResult, followUp, problem, clinicalLookup };
   // The fake has no real transactions. It just runs the callback against the same tables.
   const fake = {
     ...models,
