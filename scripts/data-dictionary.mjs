@@ -132,22 +132,145 @@ function fields(body) {
   return rows;
 }
 
+/** SDD component that owns each table, for the 1.2 Module column. */
+const MODULE = {
+  User: 'Access & Audit', AuditLog: 'Access & Audit', UserClinic: 'Access & Audit',
+  Clinic: 'Clinic & Appts', ClinicSchedule: 'Clinic & Appts', Appointment: 'Clinic & Appts',
+  AppointmentEvent: 'Clinic & Appts',
+  Patient: 'Patient Charts', Encounter: 'Patient Charts', ClinicalNote: 'Patient Charts', Problem: 'Patient Charts',
+  ExamFinding: 'Lab/Exam Compare', LabResult: 'Lab/Exam Compare', ClinicalLookup: 'Lab/Exam Compare',
+  ClinicalImage: 'Images & Drawing', ImageAnnotation: 'Images & Drawing',
+  Medication: 'Meds & Health', Allergy: 'Meds & Health', MedicationReview: 'Meds & Health',
+  ReportedMedicineDecision: 'Meds & Health', MedicationReference: 'Meds & Health',
+  FollowUp: 'Follow-up', OutreachLog: 'Follow-up', ReminderDelivery: 'Follow-up',
+  PatientConsent: 'Intake/Follow-up',
+  TabletIntakeSession: 'Tablet Intake', TabletIntakeSubmission: 'Tablet Intake',
+  Document: 'Reports/PDF', DocumentRequest: 'Reports/PDF', DocumentDelivery: 'Reports/PDF',
+  ReportExport: 'Reports/PDF',
+  PatientRightsRequest: 'Data Privacy',
+};
+
+/** Readable fallbacks for foreign keys the schema does not document. */
+const FK_ROLE = {
+  createdById: 'Staff member who created the row.', recordedById: 'Staff member who recorded it.',
+  approvedById: 'Doctor who approved it.', signedById: 'Doctor who applied the electronic signature.',
+  sentById: 'Staff member who sent it.', uploadedById: 'Staff member who uploaded the file.',
+  completedById: 'Staff member who completed the task.', resolvedById: 'Doctor who resolved it.',
+  withdrawnById: 'Staff member who recorded the withdrawal.', requestedById: 'Staff member who made the request.',
+  reviewedById: 'Staff member who reviewed it.', attemptedById: 'Staff member who made the contact attempt.',
+  startedBySecretaryId: 'Secretary who started the supervised intake.',
+  supervisedById: 'Staff member supervising the intake.', authorId: 'Doctor who wrote the note.',
+  attendingDoctorId: 'Doctor attending the visit.', walkInApprovedById: 'Doctor who approved the walk-in.',
+  actorId: 'User who performed the action.', userId: 'Staff account the row belongs to.',
+  clinicId: 'Clinic the row belongs to.', patientId: 'Patient the row belongs to.',
+  encounterId: 'Visit the row belongs to.', appointmentId: 'Appointment the row belongs to.',
+  followUpId: 'Follow-up task the row belongs to.', consentId: 'Consent the message was sent under.',
+  documentId: 'Document the row belongs to.', clinicalImageId: 'Image the annotation was drawn on.',
+  medicationId: 'Medication the row refers to.', intakeSessionId: 'Tablet intake session the row came from.',
+  registeredClinicId: 'Clinic of first registration.', parentNoteId: 'Primary note this addendum belongs to.',
+  amendsFindingId: 'Finding this row corrects.', supersedesMedicationId: 'Earlier version of this medication record.',
+};
+
+/** The first sentence of a model's doc comment, for the 1.2 Description column. */
+function firstSentence(text, limit = 190) {
+  const s = (text ?? '').replace(/\s+/g, ' ').trim();
+  if (!s) return '—';
+  const cut = s.split('. ')[0].replace(/\.$/, '');
+  return (cut.length <= limit ? cut : cut.slice(0, limit).replace(/\s\S*$/, '')) + '.';
+}
+
+/** `///` lines immediately above line `i` of an array of lines. */
+function docsAboveLine(lines, i) {
+  const out = [];
+  for (let j = i - 1; j >= 0; j--) {
+    const t = lines[j].trim();
+    if (t.startsWith('///')) out.unshift(t.replace(/^\/\/\/\s?/, ''));
+    else break;
+  }
+  return out.join(' ');
+}
+
+/** Every foreign key in the schema, parent first. */
+function relationships(models) {
+  const rows = [];
+  for (const model of models) {
+    const lines = model.body.split('\n');
+    lines.forEach((raw, i) => {
+      const line = raw.trim();
+      if (!line.includes('@relation(') || !line.includes('fields:')) return;
+      const m = line.match(/fields:\s*\[([^\]]+)\]/);
+      if (!m) return;
+      const fks = m[1].split(',').map((f) => f.trim());
+      const target = line.split(/\s+/)[1].replace(/[?\[\]]/g, '');
+      const onDelete = line.match(/onDelete:\s*(\w+)/);
+
+      let doc = docsAboveLine(lines, i);
+      if (!doc) {
+        const k = lines.findIndex((l) => l.trim().split(/\s+/)[0] === fks[0]);
+        if (k > -1) doc = docsAboveLine(lines, k);
+      }
+      if (!doc) doc = FK_ROLE[fks[0]] ?? `The ${target} this row belongs to.`;
+
+      const joined = fks.join(', ');
+      const unique =
+        fks.some((f) => new RegExp(`^\\s*${f}\\s+\\S+[^\\n]*@unique`, 'm').test(model.body)) ||
+        model.body.includes(`@@unique([${joined}])`) ||
+        model.body.includes(`@@id([${joined}])`);
+
+      let desc = doc.replace(/\s+/g, ' ').trim().replace(/\.$/, '') + '.';
+      if (onDelete) desc += ` On delete: ${onDelete[1]}.`;
+      rows.push({ parent: target, child: model.name, card: unique ? '1 : 0..1' : '1 : 0..*', fk: joined, desc });
+    });
+  }
+  return rows;
+}
+
 let commit = 'working tree';
 try {
   commit = execSync('git rev-parse --short HEAD', { cwd: root }).toString().trim();
 } catch { /* not a git checkout */ }
 
+const allModels = blocks('model');
+const NOTE =
+  'Generated from backend/prisma/schema.prisma at commit ' + commit + ' by `node scripts/data-dictionary.mjs`. ' +
+  'Do not hand-edit: run the script again. Table and column names are the names the database actually uses: ' +
+  'the Prisma schema declares no @@map, so every table is created with its model name, quoted and ' +
+  'case-sensitive, for example "ExamFinding".';
+
 const out = [];
+
+out.push('## 1.2 Table Summary', '');
+out.push(NOTE + ' The Module column names the SDD component that owns the table.', '');
+out.push('| Table Name | Description | Module |');
+out.push('|---|---|---|');
+for (const m of allModels) {
+  out.push(`| ${cell(m.name)} | ${cell(firstSentence(m.docs))} | ${cell(MODULE[m.name] ?? '—')} |`);
+}
+out.push('');
+
+out.push('## 1.3 Relationships', '');
+out.push(
+  'Every foreign key in the schema. Cardinality is 1 : 0..1 where the foreign key is unique and 1 : 0..* ' +
+    'otherwise. On delete records what the database does to the child row when the parent is removed.',
+  '',
+);
+out.push('| Parent Table | Child Table | Cardinality | Foreign Key | Description |');
+out.push('|---|---|---|---|---|');
+for (const r of relationships(allModels)) {
+  out.push(`| ${cell(r.parent)} | ${cell(r.child)} | ${cell(r.card)} | ${cell(r.fk)} | ${cell(r.desc)} |`);
+}
+out.push('');
+
 out.push('## 1.4 Data Dictionary', '');
 out.push(
-  `Generated from backend/prisma/schema.prisma at commit ${commit} by ` +
-    '`node scripts/data-dictionary.mjs`. Do not hand-edit: run the script again. ' +
-    'A Yes under Encrypted means the column holds ciphertext, written either by ' +
-    'prisma-field-encryption or by the application before it reaches the database.',
+  NOTE +
+    ' A Yes under Encrypted means the column holds ciphertext, written either by prisma-field-encryption ' +
+    'or by src/lib/fieldCrypto.ts before the value reaches the database. Encrypted columns cannot be ' +
+    'searched, so each searchable field also has a keyed HMAC blind index, the *Idx columns.',
   '',
 );
 
-for (const model of blocks('model')) {
+for (const model of allModels) {
   out.push(`### ${model.name}`, '');
   if (model.docs) out.push(model.docs.replace(/@encrypted/g, '').trim(), '');
   out.push('| Field | Type | Required | Encrypted | Key / Default | Notes |');
