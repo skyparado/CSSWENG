@@ -360,7 +360,7 @@ model User {
   lastLoginAt         DateTime?
   /// Argon2 hashes of recent passwords, newest first, so a password cannot be
   /// reused (SDD 7.2). Capped at PASSWORD_HISTORY_SIZE; never the current one.
-  passwordHistory     String[]
+  passwordHistory     String[] @default([])
   /// Set when the doctor hands out a temporary password or forces a reset. The
   /// account can sign in but can do nothing else until it sets a new password.
   mustResetPassword   Boolean    @default(false)
@@ -1019,7 +1019,7 @@ model ClinicalImage {
   createdAt DateTime    @default(now())
   updatedAt DateTime    @updatedAt
 
-  patient     Patient           @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  patient     Patient           @relation(fields: [patientId], references: [id], onDelete: Restrict)
   appointment Appointment?      @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
   uploadedBy  User?             @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
   annotations ImageAnnotation[]
@@ -1124,7 +1124,7 @@ model TabletIntakeSubmission {
   reviewNotes  String?
 
   session    TabletIntakeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  patient    Patient             @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  patient    Patient             @relation(fields: [patientId], references: [id], onDelete: Restrict)
   reviewedBy User?               @relation("IntakeSubmissionReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
 
   @@index([patientId])
