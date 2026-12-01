@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "tsc --noEmit -p tsconfig.json && vite build",
     "preview": "vite preview",
+    "pretypecheck": "npm run build --workspace @clinic/schemas",
     "typecheck": "tsc --noEmit -p tsconfig.json",
+    "pretest": "npm run build --workspace @clinic/schemas",
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {

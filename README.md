@@ -142,6 +142,14 @@ npm test            # all workspaces
 npm run test --workspace @clinic/backend
 ```
 
+Backend tests use the `clinic_test` database. `npm run db:up` creates it on a fresh
+volume; with an older volume, create it yourself, then apply migrations to it:
+
+```bash
+docker exec clinic-postgres createdb -U clinic clinic_test
+DATABASE_URL=postgresql://clinic:clinic@localhost:5432/clinic_test npm run prisma:migrate:deploy --workspace backend
+```
+
 End-to-end tests (Playwright) cover booking, documents, follow-ups and the outreach log,
 reminders (consent, no clinical details, delivery to Mailpit), medications and allergies, and a timed check that
 every PDF (preview, generate, sign) is ready within 5 seconds. They use the
