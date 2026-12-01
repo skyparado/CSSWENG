@@ -360,7 +360,10 @@ model User {
   lastLoginAt         DateTime?
   /// Argon2 hashes of recent passwords, newest first, so a password cannot be
   /// reused (SDD 7.2). Capped at PASSWORD_HISTORY_SIZE; never the current one.
-  passwordHistory     String[]
+  /// Hashes of recent passwords, newest first, so a password cannot be
+  /// reused. The empty default matches the column the migration created,
+  /// so an insert that omits it still works.
+  passwordHistory     String[]   @default([])
   /// Set when the doctor hands out a temporary password or forces a reset. The
   /// account can sign in but can do nothing else until it sets a new password.
   mustResetPassword   Boolean    @default(false)
