@@ -106,3 +106,69 @@ test.describe('S13 appointment booking', () => {
     await expect(docSelected).toContainText('cancelled');
   });
 });
+
+/**
+ * FR-5.6.12: the Doctor must be able to reach the patient summary from the
+ * patient list, the appointment calendar and the follow-up dashboard. Each of
+ * the three is a separate screen, so one test per entry point rather than one
+ * assertion standing in for all three.
+ *
+ * The calendar link did not exist until this change; the requirement had two of
+ * its three entry points.
+ */
+test.describe('FR-5.6.12 entry points into the patient summary', () => {
+  test('from the patient list', async ({ page }) => {
+    await signIn(page, 'DOCTOR');
+    await page.goto('/#/patients');
+    // The patient list opens the chart with a labelled button, not an anchor.
+    await page.getByRole('button', { name: /^Open .*Dela Cruz/i }).first().click();
+    await expect(page).toHaveURL(new RegExp(`#/patients/${PATIENT_ID}`));
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(/Dela Cruz/i);
+  });
+
+  test('from the appointment calendar', async ({ page }) => {
+    await signIn(page, 'DOCTOR');
+    await page.goto('/#/appointments');
+
+    // Book a visit so there is something on the calendar to select.
+    const booking = page.getByRole('form', { name: 'Book appointment' });
+    await booking.getByLabel('Patient').fill('Juan');
+    await page.getByRole('option', { name: 'Juan Dela Cruz' }).click();
+    await booking.getByLabel('Date').fill(nextMondayInManila());
+    const slots = booking.getByRole('group', { name: 'Available times' }).getByRole('button');
+    await expect(slots.first()).toBeVisible();
+    await slots.first().click();
+    await booking.getByRole('button', { name: 'Book Appointment' }).click();
+
+    const selected = page.getByRole('region', { name: 'Selected appointment' });
+    await selected.getByRole('link', { name: /Dela Cruz/i }).click();
+
+    // The appointment rides along, so the chart opens on this visit.
+    await expect(page).toHaveURL(new RegExp(`#/patients/${PATIENT_ID}\\?appointmentId=`));
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(/Dela Cruz/i);
+  });
+
+  test('from the follow-up dashboard', async ({ page }) => {
+    await signIn(page, 'DOCTOR');
+    await page.goto('/#/follow-ups');
+    await page.getByRole('button', { name: 'Open Patient' }).first().click();
+    await expect(page).toHaveURL(new RegExp(`#/patients/${PATIENT_ID}`));
+  });
+
+  test('the Secretary gets no link, because she cannot read clinical notes', async ({ page }) => {
+    await signIn(page, 'SECRETARY');
+    await page.goto('/#/appointments');
+    const booking = page.getByRole('form', { name: 'Book appointment' });
+    await booking.getByLabel('Patient').fill('Juan');
+    await page.getByRole('option', { name: 'Juan Dela Cruz' }).click();
+    await booking.getByLabel('Date').fill(nextMondayInManila());
+    const slots = booking.getByRole('group', { name: 'Available times' }).getByRole('button');
+    await expect(slots.first()).toBeVisible();
+    await slots.first().click();
+    await booking.getByRole('button', { name: 'Book Appointment' }).click();
+
+    const selected = page.getByRole('region', { name: 'Selected appointment' });
+    await expect(selected).toContainText('Juan Dela Cruz');
+    await expect(selected.getByRole('link', { name: /Dela Cruz/i })).toHaveCount(0);
+  });
+});

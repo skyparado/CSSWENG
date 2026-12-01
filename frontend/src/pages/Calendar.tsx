@@ -372,7 +372,18 @@ export default function Calendar() {
             <section className="card" aria-label="Selected appointment">
               <h2>Selected Appointment</h2>
               <p>
-                <strong>{patientName(selected.patient)}</strong>
+                {/* FR-5.6.12: the summary must be reachable from the calendar as
+                    well as the patient list and the follow-up dashboard. Doctor
+                    only, like the dashboard link, because the Secretary cannot
+                    read clinical notes. The appointment id rides along so the
+                    chart opens on this visit. */}
+                {doctor ? (
+                  <a href={`#/patients/${selected.patientId}?appointmentId=${selected.id}`}>
+                    <strong>{patientName(selected.patient)}</strong>
+                  </a>
+                ) : (
+                  <strong>{patientName(selected.patient)}</strong>
+                )}
                 <br />
                 {selected.visitType ?? 'Visit'}
                 {selected.reason ? ` — ${selected.reason}` : ''} · {whenLabel(selected)}
