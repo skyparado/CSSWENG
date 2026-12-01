@@ -20,6 +20,7 @@ import { DEMO_PATIENTS, type ClinicKey, type DemoPatient } from './demoData.js';
 import { samplePng } from './sampleImages.js';
 import { CLINICS } from './demoClinics.js';
 import { isDevSeedIdentity } from '../auth/devSeedIdentities.js';
+import { safeErrorSummary } from './safeLog.js';
 
 /**
  * Demo seed (DEMO_SEED=true). Loads three clinics and a set of sample patients
@@ -73,6 +74,9 @@ const APPLICANT = {
 
 /** Thrown when there is no provisioned doctor and secretary to attach the data to. */
 export class DemoStaffMissingError extends Error {}
+
+/** Thrown when loading the demo data would mix it into a real clinic's records. Its message holds a count only. */
+export class DemoSeedRefusedError extends Error {}
 
 /**
  * The doctor and secretary the demo data belongs to: the ones named by
@@ -128,7 +132,7 @@ export async function seedDemo(log: (msg: string) => void = console.log): Promis
     where: { NOT: [{ id: { startsWith: DEMO_PREFIX } }, { id: { startsWith: 'seed-' } }] },
   });
   if (realPatients > 0) {
-    throw new Error(
+    throw new DemoSeedRefusedError(
       `Refusing to load demo data: this database already holds ${realPatients} patient(s) that are not demo data.`,
     );
   }
@@ -199,13 +203,20 @@ export async function seedDemo(log: (msg: string) => void = console.log): Promis
     summary.patients++;
   }
 
+  // A start-up job, not the doctor: no user id, so the entry is not attributed to a person.
   await recordAudit(
-    { ...SYSTEM_ACTOR, userId: doctor.id, userRole: 'SYSTEM' },
+    SYSTEM_ACTOR,
     {
       action: AuditActions.DEMO_DATA_SEEDED,
       resourceType: 'DemoData',
       resourceId: 'demo',
-      metadata: { patients: summary.patients, encounters: summary.encounters, labResults: summary.labResults },
+      metadata: {
+        source: 'demo-seed',
+        attachedToDoctorId: doctor.id,
+        patients: summary.patients,
+        encounters: summary.encounters,
+        labResults: summary.labResults,
+      },
     },
   );
   log(`Loaded ${summary.patients} demo patients.`);
@@ -568,7 +579,8 @@ async function seedPatient(p: DemoPatient, ctx: Ctx, summary: SeedSummary) {
     } catch (err) {
       summary.imagesSkipped = true;
       console.warn(
-        `Could not upload sample images (${(err as Error).message}). Check the S3_* settings. Continuing without images.`,
+        // The storage error text can include the endpoint and request details, so only its kind is printed.
+        `[demo-seed] WARNING: could not upload sample images (${safeErrorSummary(err)}). Check the S3_* settings. Continuing without images.`,
       );
       break;
     }

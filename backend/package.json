@@ -18,10 +18,11 @@
     "db:provision-demo": "tsx src/demo/provisionCli.ts",
     "db:seed": "tsx prisma/seed.ts",
     "db:seed:demo": "tsx src/demo/cli.ts",
-    "start:render": "prisma migrate deploy && node dist/demo/provisionCli.js --if-configured && node dist/demo/cli.js --if-enabled && node dist/index.js",
+    "start:render": "prisma migrate deploy && (node dist/demo/provisionCli.js --if-configured || echo \"[demo-provisioning] exited with code $?; starting the site anyway. See the FAILED line above.\") && (node dist/demo/cli.js --if-enabled || echo \"[demo-seed] exited with code $?; starting the site anyway. See the line above.\") && node dist/index.js",
     "db:encrypt-existing": "tsx prisma/encryptExisting.ts",
     "db:restore-drill": "node --import tsx prisma/restoreDrill.ts",
-    "db:restore-backup": "tsx prisma/restoreBackup.ts"
+    "db:restore-backup": "tsx prisma/restoreBackup.ts",
+    "bench": "vitest bench --run"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

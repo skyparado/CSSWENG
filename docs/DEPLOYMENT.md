@@ -12,14 +12,14 @@ For whoever takes over the system. Two setups: the public demo site on Render, a
 | File storage (PDFs, images, signatures, backups) | Any S3-compatible bucket you own (R2, S3) | `s3mock` in docker compose |
 | Email | A free SMTP account | Mailpit (http://localhost:8025) |
 
-The Blueprint in `render.yaml` creates the first three. The container start command (`npm run start:render`) applies database migrations, provisions the demo doctor and secretary if their temporary `DEMO_DOCTOR_*` / `DEMO_SECRETARY_*` secrets are set, loads the demo data if `DEMO_SEED=true`, then starts the server. Neither step prints a password, and neither can stop the server from starting.
+The Blueprint in `render.yaml` creates the first three. The container start command (`npm run start:render`) applies database migrations, provisions the demo doctor and secretary if their temporary `DEMO_DOCTOR_*` / `DEMO_SECRETARY_*` secrets are set, loads the demo data if `DEMO_SEED=true`, then starts the server. Neither step prints a password, and neither can stop the server from starting: each ends with one `[demo-provisioning]` or `[demo-seed]` line saying SUCCESS, NO CHANGE, SKIPPED or FAILED, and when a step fails the start command logs its exit code and carries on. A failed `prisma migrate deploy` still stops the start, since the server cannot run without its tables.
 
 ## 2. Render: first deployment
 
 1. Render dashboard > New > Blueprint > pick this repository and the branch to deploy (`main` after the final merge).
 2. Render asks for every value marked `sync: false` in `render.yaml`. Fill them in as in section 3.
 3. Wait for the first deploy. Open `https://<service>.onrender.com/health/ready`. It must return `{"status":"ready"}`.
-4. Provision the demo doctor and secretary: follow DEV4-DEMO.md, "Demo accounts". No password is ever printed in the logs.
+4. Provision the demo doctor and secretary: follow DEV4-DEMO.md, "Render operator checklist". No password is ever printed in the logs. Remove the temporary `DEMO_*_PASSWORD` and `DEMO_*_EMAIL` variables as soon as both accounts have signed in.
 5. Set `CORS_ORIGIN` and `PUBLIC_BASE_URL` to the site URL if you left them empty, then redeploy.
 
 ## 3. Secrets to set on Render
@@ -37,7 +37,7 @@ Service `clinic-emr` > Environment. Generate each key once, keep a copy somewher
 | `SMTP_URL`, `EMAIL_FROM` | From the SMTP account (section 5). |
 | `CORS_ORIGIN`, `PUBLIC_BASE_URL` | The site URL, no trailing slash. |
 | `DEMO_SEED` | `true` for the demo site. Remove it (or set `false`) for a real clinic. |
-| `DEMO_DOCTOR_*`, `DEMO_SECRETARY_*` | Temporary. Added by hand only to provision the two demo accounts, then removed (DEV4-DEMO.md, "Demo accounts"). Not in `render.yaml` on purpose. |
+| `DEMO_DOCTOR_*`, `DEMO_SECRETARY_*` | Temporary. Added by hand only to provision the two demo accounts. The passwords and emails are deleted once both accounts have signed in (DEV4-DEMO.md, "Render operator checklist"). Deleting them does not change the accounts. The two `_USERNAME` values may stay. Not in `render.yaml` on purpose. |
 
 ## 4. Health check and the Uptime workflow
 
@@ -102,6 +102,7 @@ Tests: `npm test --workspaces --if-present`. The Playwright end-to-end tests run
 ## 10. Handover checklist (things only a person can do)
 
 - [ ] Secrets set on Render (section 3), `/health/ready` returns ready
+- [ ] Demo accounts provisioned and signed in, temporary `DEMO_*_PASSWORD` / `DEMO_*_EMAIL` variables deleted, logs show `[demo-provisioning] SKIPPED`
 - [ ] `HEALTHCHECK_URL` set, Uptime workflow green
 - [ ] Database creation and expiry dates on the calendar; rebuild rehearsed once
 - [ ] SMTP account created, test prescription emailed
