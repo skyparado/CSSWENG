@@ -68,6 +68,9 @@ jobs:
       - name: Type-check
         run: npm run typecheck --workspaces --if-present
 
+      - name: Data dictionary matches the schema
+        run: node scripts/data-dictionary.mjs --check
+
       - name: Run Vitest
         run: npm run test --workspaces --if-present
 

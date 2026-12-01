@@ -1,8 +1,10 @@
 ## 1.4 Data Dictionary
 
-Generated from backend/prisma/schema.prisma at commit 0b48417 (Nov 27, 2026). A Yes under Encrypted means the column is encrypted by the application before it reaches the database, so the stored value is ciphertext.
+Generated from backend/prisma/schema.prisma at commit 9b9c251 by `node scripts/data-dictionary.mjs`. Do not hand-edit: run the script again. A Yes under Encrypted means the column holds ciphertext, written either by prisma-field-encryption or by the application before it reaches the database.
 
 ### Patient
+
+Shared patient chart (data dictionary 1.4.4).  Fields commented "app-encrypted" hold AES-256-GCM ciphertext written by src/lib/fieldCrypto.ts, never plaintext. Do NOT add the prisma-field-encryption tag to these fields, or they will be encrypted twice. Because ciphertext cannot be searched, each searchable field also has a keyed HMAC "blind index" (*Idx columns). Search and duplicate detection run on those indexes. Blind indexes support exact matches only (after normalisation), not partial matches.
 
 | Field | Type | Required | Encrypted | Key / Default | Notes |
 |---|---|---|---|---|---|
@@ -24,7 +26,7 @@ Generated from backend/prisma/schema.prisma at commit 0b48417 (Nov 27, 2026). A 
 | emergencyContactPhone | String | No | Yes |  |  |
 | hmoProvider | String | No |  |  |  |
 | hmoMemberNumber | String | No | Yes |  |  |
-| hmoValidUntil | DateTime | No |  | Date |  |
+| hmoValidUntil | DateTime | No |  |  |  |
 | philhealthNumber | String | No | Yes |  |  |
 | referralSource | String | No |  |  |  |
 | medicalHistory | String | No | Yes |  | Doctor-only, from supervised intake. |
@@ -37,11 +39,11 @@ Generated from backend/prisma/schema.prisma at commit 0b48417 (Nov 27, 2026). A 
 | voidReason | String | No |  |  |  |
 | createdById | String | Yes |  | FK to User (onDelete Restrict) |  |
 | createdAt | DateTime | Yes |  | default now() |  |
-| updatedAt | DateTime | Yes |  | auto-updated |  |
-
-Relations: registeredClinic (one Clinic); createdBy (one User); appointments (many Appointment); documents (many Document); images (many ClinicalImage); documentRequests (many DocumentRequest); consents (many PatientConsent); followUps (many FollowUp); outreachLogs (many OutreachLog); medications (many Medication); allergies (many Allergy); encounters (many Encounter); examFindings (many ExamFinding); labResults (many LabResult); problems (many Problem); tabletIntakeSubmissions (many TabletIntakeSubmission).
+| updatedAt | DateTime | Yes |  |  |  |
 
 ### Encounter
+
+One patient visit at one clinic (S06 visit list, S07 header). Holds at most one PRIMARY note, plus dated addenda once that note is signed.
 
 | Field | Type | Required | Encrypted | Key / Default | Notes |
 |---|---|---|---|---|---|
@@ -51,18 +53,18 @@ Relations: registeredClinic (one Clinic); createdBy (one User); appointments (ma
 | appointmentId | String | No |  | unique, FK to Appointment (onDelete SetNull) | Set when the visit came from a booked appointment. One encounter per appointment. |
 | attendingDoctorId | String | Yes |  | FK to User (onDelete Restrict) |  |
 | type | EncounterType | Yes |  |  | Values: NEW_PATIENT, FOLLOW_UP, PROCEDURE, WALK_IN. |
-| visitDate | DateTime | Yes |  | Date | Clinic-local date of the visit, used for chart lists and comparisons. |
+| visitDate | DateTime | Yes |  |  | Clinic-local date of the visit, used for chart lists and comparisons. |
 | visitStartedAt | DateTime | Yes |  | default now() |  |
 | visitEndedAt | DateTime | No |  |  | Set when the primary note is signed. |
 | status | EncounterStatus | Yes |  | default OPEN | Values: OPEN, SIGNED. |
 | createdById | String | Yes |  | FK to User (onDelete Restrict) |  |
 | createdAt | DateTime | Yes |  | default now() |  |
-| updatedAt | DateTime | Yes |  | auto-updated |  |
+| updatedAt | DateTime | Yes |  |  |  |
 | walkInKey | String | No |  | unique |  |
 
-Relations: patient (one Patient); clinic (one Clinic); appointment (optional one Appointment); attendingDoctor (one User); createdBy (one User); notes (many ClinicalNote); examFindings (many ExamFinding); labResults (many LabResult); followUps (many FollowUp); problems (many Problem); images (many ClinicalImage).
-
 ### ClinicalNote
+
+Consultation note (S07) or a dated addendum to it.  PRIMARY: one per encounter (partial unique index in the migration). Editable while DRAFT; signing sets SIGNED and locks it. ADDENDUM: points at the signed PRIMARY through parentNoteId, needs an addendumReason, and is inserted already SIGNED.  Database triggers (see the encounters migration) reject any UPDATE or DELETE of a SIGNED row, and addenda on unsigned notes.
 
 | Field | Type | Required | Encrypted | Key / Default | Notes |
 |---|---|---|---|---|---|
@@ -78,17 +80,17 @@ Relations: patient (one Patient); clinic (one Clinic); appointment (optional one
 | assessment | String | No | Yes |  |  |
 | plan | String | No | Yes |  |  |
 | diagnosisItems | String | No |  |  |  |
-| addendumReason | String | No |  | VarChar |  |
+| addendumReason | String | No |  |  |  |
 | authorId | String | Yes |  | FK to User (onDelete Restrict) |  |
 | signedById | String | No |  | FK to User (onDelete Restrict) |  |
 | signedAt | DateTime | No |  |  |  |
-| contentHash | String | No |  | Char | SHA-256 over the plaintext content and signature at signing time, so a later change to the stored ciphertext can be detected. |
+| contentHash | String | No |  |  | SHA-256 over the plaintext content and signature at signing time, so a later change to the stored ciphertext can be detected. |
 | createdAt | DateTime | Yes |  | default now() |  |
-| updatedAt | DateTime | Yes |  | auto-updated |  |
-
-Relations: encounter (one Encounter); parentNote (optional one ClinicalNote); addenda (many ClinicalNote); author (one User); signedBy (optional one User).
+| updatedAt | DateTime | Yes |  |  |  |
 
 ### ExamFinding
+
+One eye-specific measurement (S07 examination table, S08 comparison). Editable while the encounter is OPEN. Once the primary note is signed the rows are locked; a correction is a new row with amendsFindingId set.
 
 | Field | Type | Required | Encrypted | Key / Default | Notes |
 |---|---|---|---|---|---|
@@ -97,21 +99,21 @@ Relations: encounter (one Encounter); parentNote (optional one ClinicalNote); ad
 | encounterId | String | Yes |  | FK to Encounter (onDelete Restrict) |  |
 | clinicId | String | Yes |  | FK to Clinic (onDelete Restrict) |  |
 | eye | Eye | Yes |  |  | Values: OD, OS, OU. |
-| fieldName | String | Yes |  | VarChar | Comparison field key, e.g. VA, IOP (see EXAM_FIELDS in @clinic/schemas). |
+| fieldName | String | Yes |  |  | Comparison field key, e.g. VA, IOP (see EXAM_FIELDS in @clinic/schemas). |
 | valueText | String | Yes | Yes |  |  |
-| unit | String | No |  | VarChar |  |
-| method | String | No |  | VarChar |  |
+| unit | String | No |  |  |  |
+| method | String | No |  |  |  |
 | measuredAt | DateTime | Yes |  |  |  |
-| logmarValue | Decimal | No |  | Decimal | Derived from visual acuity so different notations can be compared. |
+| logmarValue | Decimal | No |  |  | Derived from visual acuity so different notations can be compared. |
 | lookupVersion | Int | Yes |  |  |  |
 | amendsFindingId | String | No |  | unique, FK to ExamFinding (onDelete Restrict) | Unique: a finding can be corrected once; later corrections amend the latest row. |
-| amendmentReason | String | No |  | VarChar |  |
+| amendmentReason | String | No |  |  |  |
 | recordedById | String | Yes |  | FK to User (onDelete Restrict) |  |
 | recordedAt | DateTime | Yes |  | default now() |  |
 
-Relations: patient (one Patient); encounter (one Encounter); clinic (one Clinic); amends (optional one ExamFinding); amendedBy (optional one ExamFinding); recordedBy (one User).
-
 ### LabResult
+
+Laboratory or diagnostic result, usually from an outside laboratory (S08 "Add Lab Result"). Insert-only: a correction is a new row with amendsLabResultId set, and the original stays in the history.
 
 | Field | Type | Required | Encrypted | Key / Default | Notes |
 |---|---|---|---|---|---|
@@ -119,23 +121,23 @@ Relations: patient (one Patient); encounter (one Encounter); clinic (one Clinic)
 | patientId | String | Yes |  | FK to Patient (onDelete Restrict) |  |
 | encounterId | String | No |  | FK to Encounter (onDelete Restrict) | Optional: patients often bring results that are not tied to a visit. |
 | clinicId | String | Yes |  | FK to Clinic (onDelete Restrict) |  |
-| testName | String | Yes |  | VarChar |  |
+| testName | String | Yes |  |  |  |
 | resultValue | String | Yes | Yes |  |  |
-| resultUnit | String | Yes |  | VarChar |  |
-| referenceRange | String | No |  | VarChar |  |
+| resultUnit | String | Yes |  |  |  |
+| referenceRange | String | No |  |  |  |
 | outOfRange | Boolean | Yes |  | default false | Computed from referenceRange when the value and range are numeric. |
-| collectionDate | DateTime | Yes |  | Date | Specimen date; never in the future. Results are ordered by this date. |
-| laboratoryName | String | Yes |  | VarChar |  |
-| reportFileRef | String | No |  | VarChar | Object key of the scanned report in the encrypted document store. |
+| collectionDate | DateTime | Yes |  |  | Specimen date; never in the future. Results are ordered by this date. |
+| laboratoryName | String | Yes |  |  |  |
+| reportFileRef | String | No |  |  | Object key of the scanned report in the encrypted document store. |
 | lookupVersion | Int | Yes |  |  |  |
 | amendsLabResultId | String | No |  | unique, FK to LabResult (onDelete Restrict) | Unique: a result can be corrected once; later corrections amend the latest row. |
-| amendmentReason | String | No |  | VarChar |  |
+| amendmentReason | String | No |  |  |  |
 | recordedById | String | Yes |  | FK to User (onDelete Restrict) |  |
 | recordedAt | DateTime | Yes |  | default now() |  |
 
-Relations: patient (one Patient); encounter (optional one Encounter); clinic (one Clinic); amends (optional one LabResult); amendedBy (optional one LabResult); recordedBy (one User).
-
 ### Problem
+
+One entry of the patient's problem list (S06 "Active Problems").  Rows are created when a note is SIGNED, from its diagnoses; a draft never creates one. The Doctor marks a problem resolved (resolvedDate and resolvedById are set together, enforced by a CHECK constraint). A resolved row stays as history and only leaves the active list.
 
 | Field | Type | Required | Encrypted | Key / Default | Notes |
 |---|---|---|---|---|---|
@@ -146,15 +148,15 @@ Relations: patient (one Patient); encounter (optional one Encounter); clinic (on
 | diagnosis | String | Yes | Yes |  |  |
 | diagnosisCode | String | No | Yes |  | ICD-10 code, if the note had one |
 | eye | Eye | No |  |  | Null when the diagnosis is not tied to one eye. Values: OD, OS, OU. |
-| dateFirstRecorded | DateTime | Yes |  | Date | Visit date of the signed note that first recorded it. |
-| resolvedDate | DateTime | No |  | Date |  |
+| dateFirstRecorded | DateTime | Yes |  |  | Visit date of the signed note that first recorded it. |
+| resolvedDate | DateTime | No |  |  |  |
 | resolvedById | String | No |  | FK to User (onDelete Restrict) |  |
 | createdAt | DateTime | Yes |  | default now() |  |
-| updatedAt | DateTime | Yes |  | auto-updated |  |
-
-Relations: patient (one Patient); clinic (one Clinic); encounter (one Encounter); resolvedBy (optional one User).
+| updatedAt | DateTime | Yes |  |  |  |
 
 ### User
+
+Staff account. Only the Doctor can approve, change, revoke accounts and the clinics each account may work in (see UserClinic).
 
 | Field | Type | Required | Encrypted | Key / Default | Notes |
 |---|---|---|---|---|---|
@@ -174,12 +176,10 @@ Relations: patient (one Patient); clinic (one Clinic); encounter (one Encounter)
 | firstFailedLoginAt | DateTime | No |  |  |  |
 | lockedUntil | DateTime | No |  |  |  |
 | lastLoginAt | DateTime | No |  |  |  |
-| passwordHistory | String | List |  |  | Argon2 hashes of recent passwords, newest first, so a password cannot be reused (SDD 7.2). Capped at PASSWORD_HISTORY_SIZE; never the current one. |
+| passwordHistory | String[] | Yes |  | default [] | Argon2 hashes of recent passwords, newest first, so a password cannot be reused (SDD 7.2). Capped at PASSWORD_HISTORY_SIZE; never the current one. Hashes of recent passwords, newest first, so a password cannot be reused. The empty default matches the column the migration created, so an insert that omits it still works. |
 | mustResetPassword | Boolean | Yes |  | default false | Set when the doctor hands out a temporary password or forces a reset. The account can sign in but can do nothing else until it sets a new password. |
 | createdAt | DateTime | Yes |  | default now() |  |
-| updatedAt | DateTime | Yes |  | auto-updated |  |
-
-Relations: approvedBy (optional one User); accountsApproved (many User); documentRequests (many DocumentRequest); clinics (many UserClinic); medicineDecisions (many ReportedMedicineDecision); approvedReferences (many MedicationReference); appointmentEvents (many AppointmentEvent); walkInsApproved (many Appointment); documentDeliveries (many DocumentDelivery); uploadedImages (many ClinicalImage); createdAnnotations (many ImageAnnotation); documentsSigned (many Document); documentsSent (many Document); consentsRecorded (many PatientConsent); consentsWithdrawn (many PatientConsent); followUpsCreated (many FollowUp); followUpsCompleted (many FollowUp); outreachLogs (many OutreachLog); medicationsRecorded (many Medication); allergiesRecorded (many Allergy); patientsCreated (many Patient); encountersCreated (many Encounter); notesAuthored (many ClinicalNote); notesSigned (many ClinicalNote); encountersAttended (many Encounter); findingsRecorded (many ExamFinding); labResultsRecorded (many LabResult); problemsResolved (many Problem); startedTabletSessions (many TabletIntakeSession); reportExports (many ReportExport); reviewedIntakeForms (many TabletIntakeSubmission).
+| updatedAt | DateTime | Yes |  |  |  |
 
 ### Clinic
 
@@ -193,11 +193,11 @@ Relations: approvedBy (optional one User); accountsApproved (many User); documen
 | timezone | String | Yes |  | default "Asia/Manila" |  |
 | isActive | Boolean | Yes |  | default true |  |
 | createdAt | DateTime | Yes |  | default now() |  |
-| updatedAt | DateTime | Yes |  | auto-updated |  |
-
-Relations: schedules (many ClinicSchedule); staff (many UserClinic); appointments (many Appointment); documents (many Document); documentRequests (many DocumentRequest); followUps (many FollowUp); outreachLogs (many OutreachLog); medications (many Medication); allergies (many Allergy); patientsRegistered (many Patient); encounters (many Encounter); examFindings (many ExamFinding); labResults (many LabResult); problems (many Problem); tabletSessions (many TabletIntakeSession).
+| updatedAt | DateTime | Yes |  |  |  |
 
 ### ClinicSchedule
+
+One operating-hours window for a clinic on a weekday (0 = Sunday … 6 = Saturday).
 
 | Field | Type | Required | Encrypted | Key / Default | Notes |
 |---|---|---|---|---|---|
@@ -207,8 +207,6 @@ Relations: schedules (many ClinicSchedule); staff (many UserClinic); appointment
 | openTime | String | Yes |  |  | "HH:mm" |
 | closeTime | String | Yes |  |  | "HH:mm" |
 | createdAt | DateTime | Yes |  | default now() |  |
-
-Relations: clinic (one Clinic).
 
 ### Appointment
 
@@ -227,11 +225,11 @@ Relations: clinic (one Clinic).
 | walkInApprovedById | String | No |  | FK to User (onDelete Restrict) |  |
 | walkInApprovedAt | DateTime | No |  |  |  |
 | createdAt | DateTime | Yes |  | default now() |  |
-| updatedAt | DateTime | Yes |  | auto-updated |  |
-
-Relations: clinic (one Clinic); patient (one Patient); walkInApprovedBy (optional one User); followUps (many FollowUp); events (many AppointmentEvent); images (many ClinicalImage); encounter (optional one Encounter).
+| updatedAt | DateTime | Yes |  |  |  |
 
 ### AppointmentEvent
+
+Append-only history of an appointment: the original booking is kept when it is rescheduled or cancelled.
 
 | Field | Type | Required | Encrypted | Key / Default | Notes |
 |---|---|---|---|---|---|
@@ -245,9 +243,9 @@ Relations: clinic (one Clinic); patient (one Patient); walkInApprovedBy (optiona
 | actorId | String | No |  | FK to User (onDelete SetNull) |  |
 | at | DateTime | Yes |  | default now() |  |
 
-Relations: appointment (one Appointment); actor (optional one User).
-
 ### DocumentRequest
+
+A document generation request. Rendering is handled by the Puppeteer service; the resulting PDF is stored in S3 and linked via `Document`.
 
 | Field | Type | Required | Encrypted | Key / Default | Notes |
 |---|---|---|---|---|---|
@@ -263,11 +261,11 @@ Relations: appointment (one Appointment); actor (optional one User).
 | safetyAcknowledgements | Json | No |  |  |  |
 | error | String | No |  |  |  |
 | createdAt | DateTime | Yes |  | default now() |  |
-| updatedAt | DateTime | Yes |  | auto-updated |  |
-
-Relations: clinic (one Clinic); patient (one Patient); requestedBy (optional one User); document (optional one Document).
+| updatedAt | DateTime | Yes |  |  |  |
 
 ### Document
+
+A generated, stored document (PDF in S3).
 
 | Field | Type | Required | Encrypted | Key / Default | Notes |
 |---|---|---|---|---|---|
@@ -290,9 +288,9 @@ Relations: clinic (one Clinic); patient (one Patient); requestedBy (optional one
 | sentVia | DocumentSendChannel | No |  |  | Values: EMAIL, PRINT. |
 | sentToEmail | String | No |  |  |  |
 
-Relations: clinic (one Clinic); patient (one Patient); request (one DocumentRequest); signedBy (optional one User); sentBy (optional one User); previousVersion (optional one Document); nextVersion (optional one Document); deliveries (many DocumentDelivery); medications (many Medication).
-
 ### DocumentDelivery
+
+Every time a signed document was emailed or printed (Document.sent* holds the latest).
 
 | Field | Type | Required | Encrypted | Key / Default | Notes |
 |---|---|---|---|---|---|
@@ -304,9 +302,9 @@ Relations: clinic (one Clinic); patient (one Patient); request (one DocumentRequ
 | sentById | String | Yes |  | FK to User (onDelete Restrict) |  |
 | sentAt | DateTime | Yes |  | default now() |  |
 
-Relations: document (one Document); sentBy (one User).
-
 ### PatientConsent
+
+Evidence of a consent decision. Reminder consent is per channel; a consent is "active" when granted and `withdrawnAt` is null.
 
 | Field | Type | Required | Encrypted | Key / Default | Notes |
 |---|---|---|---|---|---|
@@ -323,9 +321,9 @@ Relations: document (one Document); sentBy (one User).
 | consentVersion | String | No |  |  |  |
 | intakeSessionId | String | No |  | FK to TabletIntakeSession (onDelete Restrict) | Set when the consent was captured on the shared clinic tablet. |
 
-Relations: patient (one Patient); recordedBy (one User); withdrawnBy (optional one User); outreachLogs (many OutreachLog); deliveries (many ReminderDelivery); intakeSession (optional one TabletIntakeSession).
-
 ### FollowUp
+
+A follow-up visit, check-up, lab test, injection or procedure a patient is due for. `dueDate` is a clinic-local calendar date.
 
 | Field | Type | Required | Encrypted | Key / Default | Notes |
 |---|---|---|---|---|---|
@@ -336,7 +334,7 @@ Relations: patient (one Patient); recordedBy (one User); withdrawnBy (optional o
 | encounterId | String | No |  | FK to Encounter (onDelete Restrict) | The visit this task was set from (a follow-up belongs to one visit). |
 | taskType | FollowUpTaskType | Yes |  |  | Values: FOLLOW_UP, CHECK_UP, LAB_TEST, INJECTION, PROCEDURE. |
 | reason | String | Yes | Yes |  |  |
-| dueDate | DateTime | Yes |  | Date |  |
+| dueDate | DateTime | Yes |  |  |  |
 | priority | FollowUpPriority | Yes |  | default NORMAL | Values: LOW, NORMAL, HIGH. |
 | status | FollowUpStatus | Yes |  | default OPEN | Values: OPEN, SCHEDULED, COMPLETED, DECLINED, UNREACHABLE. |
 | recallIntervalDays | Int | No |  |  |  |
@@ -348,11 +346,11 @@ Relations: patient (one Patient); recordedBy (one User); withdrawnBy (optional o
 | completedById | String | No |  | FK to User (onDelete Restrict) |  |
 | completedAt | DateTime | No |  |  |  |
 | createdAt | DateTime | Yes |  | default now() |  |
-| updatedAt | DateTime | Yes |  | auto-updated |  |
-
-Relations: patient (one Patient); clinic (one Clinic); appointment (optional one Appointment); createdBy (optional one User); completedBy (optional one User); outreachLogs (many OutreachLog); deliveries (many ReminderDelivery); encounter (optional one Encounter).
+| updatedAt | DateTime | Yes |  |  |  |
 
 ### OutreachLog
+
+One contact attempt for a follow-up. Append-only: rows are never deleted and only `deliveryStatus` may change (when the SMS/email service reports back).
 
 | Field | Type | Required | Encrypted | Key / Default | Notes |
 |---|---|---|---|---|---|
@@ -371,9 +369,9 @@ Relations: patient (one Patient); clinic (one Clinic); appointment (optional one
 | deliveryStatus | DeliveryStatus | No |  |  | Values: DELIVERED, FAILED. |
 | contactedById | String | No |  | FK to User (onDelete Restrict) | null for automated reminders |
 
-Relations: followUp (one FollowUp); patient (one Patient); clinic (one Clinic); consent (optional one PatientConsent); contactedBy (optional one User).
-
 ### ReminderDelivery
+
+Persistent send tracking for automated reminders. One row per reminder job (`idempotencyKey`), written BEFORE the provider is called and updated with the provider's message id right after. A retry that finds a SENT row never sends again, so "sent, then the database failed" cannot double-send. The key is also handed to the SMS/email provider as its idempotency key.
 
 | Field | Type | Required | Encrypted | Key / Default | Notes |
 |---|---|---|---|---|---|
@@ -388,11 +386,11 @@ Relations: followUp (one FollowUp); patient (one Patient); clinic (one Clinic); 
 | deliveryStatus | DeliveryStatus | No |  |  | Values: DELIVERED, FAILED. |
 | sentAt | DateTime | No |  |  |  |
 | createdAt | DateTime | Yes |  | default now() |  |
-| updatedAt | DateTime | Yes |  | auto-updated |  |
-
-Relations: followUp (one FollowUp); consent (optional one PatientConsent).
+| updatedAt | DateTime | Yes |  |  |  |
 
 ### Medication
+
+Versioned medication entry. A change inserts a new row that supersedes the earlier one (`isCurrent` flips to false); rows are never edited or deleted.
 
 | Field | Type | Required | Encrypted | Key / Default | Notes |
 |---|---|---|---|---|---|
@@ -407,8 +405,8 @@ Relations: followUp (one FollowUp); consent (optional one PatientConsent).
 | route | String | Yes |  |  |  |
 | instructions | String | No | Yes |  |  |
 | indication | String | No | Yes |  |  |
-| startDate | DateTime | Yes |  | Date |  |
-| endDate | DateTime | No |  | Date |  |
+| startDate | DateTime | Yes |  |  |  |
+| endDate | DateTime | No |  |  |  |
 | status | MedicationStatus | Yes |  | default ACTIVE | Values: ACTIVE, ON_HOLD, DISCONTINUED. |
 | discontinuationReason | String | No |  |  |  |
 | prescribingDoctor | String | Yes |  |  |  |
@@ -420,9 +418,9 @@ Relations: followUp (one FollowUp); consent (optional one PatientConsent).
 | recordedById | String | Yes |  | FK to User (onDelete Restrict) |  |
 | recordedAt | DateTime | Yes |  | default now() |  |
 
-Relations: intakeDecision (optional one ReportedMedicineDecision); patient (one Patient); clinic (one Clinic); document (optional one Document); recordedBy (one User); supersedes (optional one Medication); supersededBy (optional one Medication).
-
 ### Allergy
+
+A recorded allergy. Never hard-deleted: a removed entry is voided with a reason.
 
 | Field | Type | Required | Encrypted | Key / Default | Notes |
 |---|---|---|---|---|---|
@@ -439,9 +437,9 @@ Relations: intakeDecision (optional one ReportedMedicineDecision); patient (one 
 | voidedAt | DateTime | No |  |  |  |
 | voidReason | String | No |  |  |  |
 
-Relations: intakeSession (optional one TabletIntakeSession); patient (one Patient); clinic (one Clinic); recordedBy (one User).
-
 ### AuditLog
+
+Append-only audit log of every meaningful action in the system. Rows are hash-chained for tamper-evidence (entryHash includes previousHash + content). A Postgres trigger blocks UPDATE and DELETE at the DB level — even direct SQL cannot rewrite history. User fields are snapshotted strings (not foreign keys) so that deleting a user never removes their audit trail.
 
 | Field | Type | Required | Encrypted | Key / Default | Notes |
 |---|---|---|---|---|---|
@@ -464,12 +462,14 @@ Relations: intakeSession (optional one TabletIntakeSession); patient (one Patien
 
 ### ClinicalImage
 
+A clinical image uploaded by a Doctor for a patient, optionally tied to a specific appointment (visit). The bytes live in S3-compatible storage under `storageKey`; only the Doctor's object-storage client ever sees them in the clear (server-side encryption is applied on upload).
+
 | Field | Type | Required | Encrypted | Key / Default | Notes |
 |---|---|---|---|---|---|
 | id | String | Yes |  | PK, default cuid() |  |
-| patientId | String | Yes |  | FK to Encounter (onDelete Restrict) |  |
+| patientId | String | Yes |  | FK to Patient (onDelete Cascade) |  |
 | appointmentId | String | No |  | FK to Appointment (onDelete SetNull) |  |
-| visitId | String | No |  | FK to Encounter (onDelete Restrict) |  |
+| visitId | String | No |  |  |  |
 | walkInKey | String | No |  |  |  |
 | clinicId | String | No |  |  |  |
 | templateType | String | No |  |  |  |
@@ -482,11 +482,11 @@ Relations: intakeSession (optional one TabletIntakeSession); patient (one Patien
 | caption | String | No | Yes |  |  |
 | status | ImageStatus | Yes |  | default ACTIVE | Values: ACTIVE, DELETED. |
 | createdAt | DateTime | Yes |  | default now() |  |
-| updatedAt | DateTime | Yes |  | auto-updated |  |
-
-Relations: patient (one Patient); appointment (optional one Appointment); uploadedBy (optional one User); annotations (many ImageAnnotation); visit (optional one Encounter).
+| updatedAt | DateTime | Yes |  |  |  |
 
 ### ImageAnnotation
+
+A versioned Konva drawing/annotation layer over a ClinicalImage. Saves are append-only: a new save creates a new row with the next `version` number, so the previous layer stays in the DB and can be audited or restored.
 
 | Field | Type | Required | Encrypted | Key / Default | Notes |
 |---|---|---|---|---|---|
@@ -497,9 +497,9 @@ Relations: patient (one Patient); appointment (optional one Appointment); upload
 | konvaData | Json | Yes |  |  |  |
 | createdAt | DateTime | Yes |  | default now() |  |
 
-Relations: clinicalImage (one ClinicalImage); createdBy (optional one User).
-
 ### TabletIntakeSession
+
+A supervised intake handover. The Secretary starts it on a tablet, hands the tablet to the patient, and the patient fills the form. The token is a random opaque string the tablet sends on each request so the patient never signs in.
 
 | Field | Type | Required | Encrypted | Key / Default | Notes |
 |---|---|---|---|---|---|
@@ -515,9 +515,9 @@ Relations: clinicalImage (one ClinicalImage); createdBy (optional one User).
 | submittedAt | DateTime | No |  |  |  |
 | cancelledAt | DateTime | No |  |  |  |
 
-Relations: clinic (one Clinic); startedBySecretary (optional one User); submission (optional one TabletIntakeSubmission); consents (many PatientConsent); reportedAllergies (many Allergy).
-
 ### TabletIntakeSubmission
+
+The one-and-only form submission for a given session. Linked to the Patient the session resolved to (either dedup-matched or newly created on submit).
 
 | Field | Type | Required | Encrypted | Key / Default | Notes |
 |---|---|---|---|---|---|
@@ -531,9 +531,9 @@ Relations: clinic (one Clinic); startedBySecretary (optional one User); submissi
 | reviewedAt | DateTime | No |  |  |  |
 | reviewNotes | String | No | Yes |  |  |
 
-Relations: medicineDecisions (many ReportedMedicineDecision); session (one TabletIntakeSession); patient (one Patient); reviewedBy (optional one User).
-
 ### UserClinic
+
+Many-to-many assignment of users to clinics. A user can only act on data scoped to a clinic they are assigned to (QA 3). The Doctor is typically assigned to all clinics they own; Secretaries are assigned to one or more clinics they staff.
 
 | Field | Type | Required | Encrypted | Key / Default | Notes |
 |---|---|---|---|---|---|
@@ -541,9 +541,9 @@ Relations: medicineDecisions (many ReportedMedicineDecision); session (one Table
 | clinicId | String | Yes |  | FK to Clinic (onDelete Cascade) |  |
 | assignedAt | DateTime | Yes |  | default now() |  |
 
-Relations: user (one User); clinic (one Clinic).
-
 ### ReportExport
+
+A report export prepared by a background job (SDD 5.2: large exports are rendered in the background and the user is told when the file is ready). The file lives in the encrypted document store under `objectKey`.
 
 | Field | Type | Required | Encrypted | Key / Default | Notes |
 |---|---|---|---|---|---|
@@ -560,9 +560,42 @@ Relations: user (one User); clinic (one Clinic).
 | createdAt | DateTime | Yes |  | default now() |  |
 | completedAt | DateTime | No |  |  |  |
 
-Relations: requestedBy (one User).
+### PatientRightsRequest
+
+A patient's request to access, copy or correct their record. Either staff role records it; only the Doctor completes or denies it. Free text is app-encrypted because it can hold personal or clinical detail.
+
+| Field | Type | Required | Encrypted | Key / Default | Notes |
+|---|---|---|---|---|---|
+| id | String | Yes |  | PK, default cuid() |  |
+| patientId | String | Yes |  | FK to Patient (onDelete Restrict) |  |
+| clinicId | String | Yes |  | FK to Clinic (onDelete Restrict) |  |
+| requestType | RightsRequestType | Yes |  |  | Values: ACCESS, COPY, CORRECTION. |
+| receivedVia | RightsRequestChannel | Yes |  |  | Values: IN_PERSON, PHONE, EMAIL, WRITTEN. |
+| details | String | No | Yes |  | : what the patient asked for |
+| status | RightsRequestStatus | Yes |  | default PENDING | Values: PENDING, COMPLETED, DENIED. |
+| receivedAt | DateTime | Yes |  | default now() |  |
+| recordedById | String | Yes |  | FK to User (onDelete Restrict) |  |
+| decidedById | String | No |  | FK to User (onDelete Restrict) |  |
+| decidedAt | DateTime | No |  |  |  |
+| decisionNote | String | No | Yes |  | : what was done, or why it was denied |
+
+### MedicationReview
+
+The Doctor confirming, at a visit, that the patient's medication list is current (Dev 3, medication review per visit). Append-only: one row per review.
+
+| Field | Type | Required | Encrypted | Key / Default | Notes |
+|---|---|---|---|---|---|
+| id | String | Yes |  | PK, default cuid() |  |
+| patientId | String | Yes |  | FK to Patient (onDelete Restrict) |  |
+| clinicId | String | Yes |  | FK to Clinic (onDelete Restrict) |  |
+| activeCount | Int | Yes |  |  | How many current medications were on the list when it was reviewed. |
+| note | String | No | Yes |  |  |
+| reviewedById | String | Yes |  | FK to User (onDelete Restrict) |  |
+| reviewedAt | DateTime | Yes |  | default now() |  |
 
 ### ReportedMedicineDecision
+
+A decision on one item in the immutable tablet submission.
 
 | Field | Type | Required | Encrypted | Key / Default | Notes |
 |---|---|---|---|---|---|
@@ -572,9 +605,9 @@ Relations: requestedBy (one User).
 | decidedAt | DateTime | Yes |  | default now() |  |
 | medicationId | String | No |  | unique, FK to Medication (onDelete Restrict) | null for a dismissed item |
 
-Relations: submission (one TabletIntakeSubmission); decidedBy (one User); medication (optional one Medication).
-
 ### MedicationReference
+
+Published versions are immutable. The bundled reference stays unapproved.
 
 | Field | Type | Required | Encrypted | Key / Default | Notes |
 |---|---|---|---|---|---|
@@ -583,41 +616,55 @@ Relations: submission (one TabletIntakeSubmission); decidedBy (one User); medica
 | approvedAt | DateTime | Yes |  | default now() |  |
 | approvedById | String | Yes |  | FK to User (onDelete Restrict) |  |
 
-Relations: approvedBy (one User).
+### ClinicalLookup
+
+A clinical lookup list the Doctor maintains herself, without a release (SRS 4.2). Versions are immutable: publishing an edit writes the next version rather than changing a row, so a finding recorded under version 2 still resolves the units and rules that were in force when it was taken. Version 1 is the list bundled in @clinic/schemas, so an empty table behaves exactly as the hardcoded list did.
+
+| Field | Type | Required | Encrypted | Key / Default | Notes |
+|---|---|---|---|---|---|
+| kind | LookupKind | Yes |  |  | Values: EXAM_FIELD, LAB_TEST. |
+| version | Int | Yes |  |  |  |
+| data | Json | Yes |  |  | The list itself. Shape depends on kind; validated by @clinic/schemas before it is written, never trusted on read. |
+| approvedAt | DateTime | Yes |  | default now() |  |
+| approvedById | String | Yes |  | FK to User (onDelete Restrict) |  |
 
 ### Enumerated types
 
 | Enum | Values |
 |---|---|
-| AllergySeverity | MILD, MODERATE, SEVERE |
-| AppointmentAction | BOOKED, RESCHEDULED, CANCELLED, STATUS_CHANGED, WALK_IN_APPROVED |
-| AppointmentStatus | SCHEDULED, CONFIRMED, CANCELLED, COMPLETED, NO_SHOW |
-| ConsentCaptureMethod | TABLET, IN_PERSON, STAFF_ENTRY |
-| ConsentType | DATA_PROCESSING, TREATMENT, CLINICAL_PHOTOGRAPHY, REMINDER |
-| DeliveryStatus | DELIVERED, FAILED |
-| DocumentRequestChannel | PHONE, IN_PERSON, EMAIL |
-| DocumentRequestStatus | REQUESTED // logged by staff; the Doctor has not prepared it yet, PENDING, GENERATING, READY, FAILED |
-| DocumentSendChannel | EMAIL, PRINT |
-| DocumentType | PRESCRIPTION, MEDICAL_CERTIFICATE |
-| EncounterStatus | OPEN, SIGNED |
-| EncounterType | NEW_PATIENT, FOLLOW_UP, PROCEDURE, WALK_IN |
-| ExportFormat | PDF, CSV |
-| ExportStatus | RETRYING, QUEUED, RUNNING, READY, FAILED, EXPIRED // the file was removed by the retention purge |
-| Eye | OD, OS, OU |
-| FollowUpPriority | LOW, NORMAL, HIGH |
-| FollowUpStatus | OPEN, SCHEDULED, COMPLETED, DECLINED, UNREACHABLE |
-| FollowUpTaskType | FOLLOW_UP, CHECK_UP, LAB_TEST, INJECTION, PROCEDURE |
-| ImageStatus | ACTIVE, DELETED |
-| IntakeReviewStatus | PENDING_REVIEW, ACCEPTED, CORRECTED |
-| MedicationSource | PRESCRIBED_HERE, PATIENT_REPORTED, OTHER_DOCTOR, OTC |
-| MedicationStatus | ACTIVE, ON_HOLD, DISCONTINUED |
-| NoteStatus | DRAFT, SIGNED |
-| NoteType | PRIMARY, ADDENDUM |
-| OutreachChannel | CALL, SMS, EMAIL |
-| OutreachOutcome | REACHED, NO_ANSWER, LEFT_MESSAGE, WRONG_NUMBER, DECLINED, BOOKED, SENT, FAILED |
-| ReminderChannel | SMS, EMAIL |
-| ReminderDeliveryStatus | DISPATCHING // provider may have accepted; never blindly replay, UNCERTAIN, PENDING // claimed; the provider may or may not have been called yet, SENT // the provider accepted the message, FAILED // gave up (final attempt failed), CANCELLED // consent withdrawn or task closed before the message went out |
 | Sex | MALE, FEMALE |
-| TabletIntakeStatus | ACTIVE, SUBMITTED, CANCELLED, EXPIRED |
+| EncounterType | NEW_PATIENT, FOLLOW_UP, PROCEDURE, WALK_IN |
+| EncounterStatus | OPEN, SIGNED |
+| NoteType | PRIMARY, ADDENDUM |
+| NoteStatus | DRAFT, SIGNED |
+| Eye | OD, OS, OU |
 | UserRole | DOCTOR, SECRETARY |
 | UserStatus | PENDING, ACTIVE, LOCKED, REVOKED, REJECTED |
+| AppointmentStatus | SCHEDULED, CONFIRMED, CANCELLED, COMPLETED, NO_SHOW |
+| AppointmentAction | BOOKED, RESCHEDULED, CANCELLED, STATUS_CHANGED, WALK_IN_APPROVED |
+| DocumentType | PRESCRIPTION, MEDICAL_CERTIFICATE |
+| DocumentRequestStatus | REQUESTED // logged by staff; the Doctor has not prepared it yet, PENDING, GENERATING, READY, FAILED |
+| DocumentRequestChannel | PHONE, IN_PERSON, EMAIL |
+| DocumentSendChannel | EMAIL, PRINT |
+| ConsentType | DATA_PROCESSING, TREATMENT, CLINICAL_PHOTOGRAPHY, REMINDER |
+| ReminderChannel | SMS, EMAIL |
+| ConsentCaptureMethod | TABLET, IN_PERSON, STAFF_ENTRY |
+| FollowUpTaskType | FOLLOW_UP, CHECK_UP, LAB_TEST, INJECTION, PROCEDURE |
+| FollowUpPriority | LOW, NORMAL, HIGH |
+| FollowUpStatus | OPEN, SCHEDULED, COMPLETED, DECLINED, UNREACHABLE |
+| OutreachChannel | CALL, SMS, EMAIL |
+| OutreachOutcome | REACHED, NO_ANSWER, LEFT_MESSAGE, WRONG_NUMBER, DECLINED, BOOKED, SENT, FAILED |
+| DeliveryStatus | DELIVERED, FAILED |
+| ReminderDeliveryStatus | DISPATCHING // provider may have accepted; never blindly replay, UNCERTAIN, PENDING // claimed; the provider may or may not have been called yet, SENT // the provider accepted the message, FAILED // gave up (final attempt failed), CANCELLED // consent withdrawn or task closed before the message went out |
+| MedicationStatus | ACTIVE, ON_HOLD, DISCONTINUED |
+| MedicationSource | PRESCRIBED_HERE, PATIENT_REPORTED, OTHER_DOCTOR, OTC |
+| AllergySeverity | MILD, MODERATE, SEVERE |
+| ImageStatus | ACTIVE, DELETED |
+| TabletIntakeStatus | ACTIVE, SUBMITTED, CANCELLED, EXPIRED |
+| IntakeReviewStatus | PENDING_REVIEW, ACCEPTED, CORRECTED |
+| ExportFormat | PDF, CSV |
+| ExportStatus | RETRYING, QUEUED, RUNNING, READY, FAILED, EXPIRED // the file was removed by the retention purge |
+| RightsRequestType | ACCESS, COPY, CORRECTION |
+| RightsRequestChannel | IN_PERSON, PHONE, EMAIL, WRITTEN |
+| RightsRequestStatus | PENDING, COMPLETED, DENIED |
+| LookupKind | EXAM_FIELD, LAB_TEST |
