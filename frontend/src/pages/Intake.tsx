@@ -9,6 +9,7 @@ import {
 } from '../intakeApi';
 import { formatDateTime } from '../adminApi';
 import { go, useLoad, useSession } from '../session';
+import KioskGuide from './KioskGuide';
 
 /**
  * S16 Tablet Patient Intake, staff side.
@@ -24,6 +25,7 @@ export default function Intake() {
   const [startError, setStartError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [showGuide, setShowGuide] = useState(false);
 
   const sessions = useLoad(
     () => (clinic ? intakeApi.listSessions(clinic.id, 1, 10) : Promise.resolve(null)),
@@ -70,11 +72,22 @@ export default function Intake() {
 
   return (
     <>
-      <h1>Patient Intake</h1>
-      <p className="muted">
-        Start a session, hand the tablet to the patient, then review what they
-        entered.
-      </p>
+      <div className="row between">
+        <div>
+          <h1>Patient Intake</h1>
+          <p className="muted">
+            Start a session, hand the tablet to the patient, then review what they
+            entered.
+          </p>
+        </div>
+        {!showGuide && (
+          <button type="button" onClick={() => setShowGuide(true)}>
+            How to lock the tablet (step by step)
+          </button>
+        )}
+      </div>
+
+      {showGuide && <KioskGuide onClose={() => setShowGuide(false)} />}
 
       <section className="card stack-gap">
         <h2>Hand a tablet to a patient</h2>
@@ -89,7 +102,13 @@ export default function Intake() {
           </>
         )}
 
-        {started && <Handover session={started} onCancel={() => cancel(started.id)} />}
+        {started && (
+          <Handover
+            session={started}
+            onCancel={() => cancel(started.id)}
+            onShowGuide={showGuide ? undefined : () => setShowGuide(true)}
+          />
+        )}
 
         {startError && (
           <p className="error" role="alert">
@@ -161,9 +180,12 @@ export default function Intake() {
 function Handover({
   session,
   onCancel,
+  onShowGuide,
 }: {
   session: IntakeSessionAdmin;
   onCancel: () => void;
+  /** Absent when the guide is already open. */
+  onShowGuide?: () => void;
 }) {
   const url = `${window.location.origin}/#/tablet/${encodeURIComponent(session.token)}`;
   const [copied, setCopied] = useState(false);
@@ -201,6 +223,14 @@ function Handover({
         The link is the only credential, so do not send it outside the clinic.
         Cancel the session if the patient leaves without finishing.
       </p>
+      {onShowGuide && (
+        <p className="small">
+          Next, lock the tablet before you hand it over.{' '}
+          <button type="button" className="link-button" onClick={onShowGuide}>
+            Show me how
+          </button>
+        </p>
+      )}
     </div>
   );
 }

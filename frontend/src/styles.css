@@ -753,3 +753,35 @@ fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; }
   .topbar { gap: 12px; padding: 10px 16px; flex-wrap: wrap; }
   .drawing-area { overflow: hidden; }
 }
+
+/* Login: first-time authenticator setup steps */
+.mfa-setup { background: #f4f7fb; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-top: 12px; font-size: 14px; line-height: 1.5; }
+.mfa-setup p { margin: 0 0 6px; }
+.mfa-setup ol { margin: 0 0 8px; padding-left: 20px; }
+.mfa-setup li { margin-bottom: 6px; }
+.mfa-setup code { display: inline-block; word-break: break-all; font-size: 15px; letter-spacing: 1px; background: #fff; border: 1px solid var(--line); border-radius: 4px; padding: 2px 6px; }
+
+/* S16: step-by-step tablet lock guide */
+.kiosk-guide { border-left: 6px solid var(--navy); }
+.kiosk-choice { border: 0; padding: 0; margin: 0; }
+.kiosk-choice legend { font-weight: 700; }
+.kiosk-steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.kiosk-steps li { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: #fff; }
+.kiosk-steps li.is-done { background: #f1f8f3; border-color: #b7dcc2; }
+.kiosk-steps li.is-done strong { text-decoration: line-through; color: var(--muted); }
+.kiosk-steps input[type='checkbox'] { width: 22px; height: 22px; margin-top: 3px; flex: 0 0 auto; }
+.kiosk-steps label { display: flex; gap: 12px; cursor: pointer; flex: 1; margin: 0; font-weight: 400; }
+.kiosk-step-number { flex: 0 0 auto; width: 28px; height: 28px; border-radius: 50%; background: var(--navy); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; }
+.kiosk-step-body { display: grid; gap: 4px; line-height: 1.45; }
+.kiosk-path { font-size: 14px; color: var(--navy); font-weight: 600; }
+.kiosk-detail { font-size: 14px; color: var(--muted); }
+.kiosk-warning { font-size: 14px; color: var(--amber); font-weight: 600; }
+.kiosk-help summary { cursor: pointer; font-weight: 700; }
+.kiosk-help dt { font-weight: 600; margin-top: 10px; }
+.kiosk-help dd { margin: 2px 0 0; color: var(--muted); }
+.kiosk-reminders { background: #fff8eb; border: 1px solid #f3d9a4; border-radius: 8px; padding: 10px 14px; }
+.kiosk-reminders ul { margin: 6px 0 0; padding-left: 20px; }
+.link-button { border: 0; background: none; padding: 0; color: var(--navy); text-decoration: underline; font-weight: 600; }
+.mfa-demo-reset { border: 1px dashed var(--amber); border-radius: 8px; padding: 10px 12px; margin: 10px 0 4px; }
+.mfa-demo-reset p { margin: 0 0 6px; }
+.mfa-demo-reset p:last-child { margin: 6px 0 0; }

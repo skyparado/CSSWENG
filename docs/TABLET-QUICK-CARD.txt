@@ -1,0 +1,55 @@
+=============================================
+ PATIENT INTAKE TABLET - QUICK CARD
+ (one-time tablet setup: TABLET-KIOSK-SETUP.txt,
+  or in the app: S16 > "How to lock the tablet")
+=============================================
+
+FOR EACH PATIENT
+---------------------------------------------
+1. START  (staff computer)
+   S16 "Patient Intake" > "Start intake session"
+   > "Copy link"
+
+2. OPEN  (tablet)
+   Android: Chrome > New Incognito tab > open link
+   iPad:    Safari > Private tab > open link
+
+3. LOCK  (tablet)
+   Android: Recents > tap Chrome icon > "Pin"
+   iPad:    Triple-click top/Home button
+            > "Guided Access" > "Start"
+
+4. HAND OVER  to the patient
+
+
+IF THE TABLET SAYS "Please see the secretary"
+---------------------------------------------
+   Check the patient's ID. In S16 click
+   "Refresh sessions", check the chart, then
+   "Use verified chart" or "Register separately".
+
+
+IF THE PATIENT LEAVES WITHOUT FINISHING
+---------------------------------------------
+   S16 > "Cancel session"
+
+
+WHEN DONE
+---------------------------------------------
+5. UNLOCK  (tablet)
+   Android: Hold Back + Recents > enter PIN
+   iPad:    Triple-click > enter passcode > "End"
+            > close the Private tab
+
+6. CHECK  the patient's answers are gone.
+
+7. REVIEW  S16 > "Review queue" > "Needs review"
+
+
+REMEMBER
+---------------------------------------------
+ * New link for EVERY patient.
+ * Link expires after 30 minutes.
+ * The link is the login - never send it
+   outside the clinic.
+ * Never share the PIN/passcode with patients.

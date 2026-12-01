@@ -1,7 +1,7 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { encrypt, decrypt } from '../lib/fieldCrypto.js';
-import { bindPassword, newAuthenticatorKey, matchingStep } from './totp.js';
+import { bindAuthenticator, bindPassword, newAuthenticatorKey, matchingStep } from './totp.js';
 import rateLimit from 'express-rate-limit';
 import {
   changePasswordSchema,
@@ -112,9 +112,35 @@ authRouter.post(
       expiresAt: Date.now() + 5 * 60_000, enrollmentSecret: secret ? encrypt(secret) : undefined };
     await persist(req);
     recordEvent(req, res, { action: AuditActions.MFA_CHALLENGE, resourceType: 'User', resourceId: user.id, statusCode: 202 });
-    res.set('Cache-Control', 'no-store').status(202).json({ mfaRequired: true, ...(secret ? { setupKey: secret } : {}) });
+    res.set('Cache-Control', 'no-store').status(202).json({ mfaRequired: true, ...(secret ? { setupKey: secret } : {}),
+      ...(!secret && env.DEMO_SELF_AUTHENTICATOR_RESET ? { canResetAuthenticator: true } : {}) });
   }),
 );
+
+/**
+ * POST /api/auth/mfa/reset — DEMO ONLY (DEMO_SELF_AUTHENTICATOR_RESET=true).
+ *
+ * After a correct password, swap the pending sign-in from "type your code"
+ * to "enroll a new authenticator", so a demo account can move to a new phone
+ * or a new person without the doctor. Nothing changes until a code from the
+ * new authenticator is verified at /mfa; that step replaces the key, ends the
+ * old holder's sessions and writes an MFA_RESET audit entry.
+ */
+authRouter.post('/mfa/reset', loginRateLimiter, asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (!env.DEMO_SELF_AUTHENTICATOR_RESET) throw new HttpError(404, 'Not found');
+  const pending = req.session.pendingMfa;
+  const expired = () => new HttpError(401, 'Sign in again to set up a new authenticator');
+  if (!pending || pending.expiresAt <= Date.now()) throw expired();
+  const user = await prisma.user.findUnique({ where: { id: pending.userId } });
+  if (!user || user.status !== 'ACTIVE' || user.role !== pending.role || isDevelopmentAccount(user) ||
+      bindPassword(user.passwordHash) !== pending.passwordBinding || !user.mfaSecretEnc) throw expired();
+  const secret = newAuthenticatorKey();
+  req.session.pendingMfa = { ...pending, enrollmentSecret: encrypt(secret),
+    replacesAuthenticator: bindAuthenticator(user.mfaSecretEnc), expiresAt: Date.now() + 5 * 60_000 };
+  await persist(req);
+  res.json({ mfaRequired: true, setupKey: secret });
+}));
 
 const regenerate = (req: Request) => new Promise<void>((ok, fail) => req.session.regenerate(e => e ? fail(e) : ok()));
 const persist = (req: Request) => new Promise<void>((ok, fail) => req.session.save(e => e ? fail(e) : ok()));
@@ -127,12 +153,18 @@ authRouter.post('/mfa', loginRateLimiter, validate(z.object({ code: z.string().r
   const user = await prisma.user.findUnique({ where: { id: pending.userId } });
   if (!user || user.status !== 'ACTIVE' || user.role !== pending.role || isDevelopmentAccount(user) ||
       bindPassword(user.passwordHash) !== pending.passwordBinding) throw expired();
-  // A second first-time login must never replace an authenticator already enrolled.
-  if (pending.enrollmentSecret && user.mfaSecretEnc) throw expired();
-  const encrypted = user.mfaSecretEnc ?? pending.enrollmentSecret;
+  // Demo self-reset: replaces exactly the authenticator enrolled when it was asked for.
+  const replacing = !!pending.replacesAuthenticator;
+  if (replacing && (!env.DEMO_SELF_AUTHENTICATOR_RESET || !user.mfaSecretEnc ||
+      bindAuthenticator(user.mfaSecretEnc) !== pending.replacesAuthenticator)) throw expired();
+  // Otherwise a second first-time login must never replace an authenticator already enrolled.
+  if (!replacing && pending.enrollmentSecret && user.mfaSecretEnc) throw expired();
+  const encrypted = replacing ? pending.enrollmentSecret : user.mfaSecretEnc ?? pending.enrollmentSecret;
   if (!encrypted) throw expired();
+  // The replay counter belongs to the old key, so a new key starts fresh.
+  const lastStep = replacing ? null : user.mfaLastStep;
   const step = matchingStep(decrypt(encrypted), req.body.code);
-  if (step === null || (user.mfaLastStep !== null && step <= user.mfaLastStep)) {
+  if (step === null || (lastStep !== null && step <= lastStep)) {
     const { attempts, lockedNow } = await recordFailedAttempt(user.id);
     const event = { resourceType: 'User', resourceId: user.id, actor: { userId: user.id }, statusCode: 401 };
     recordEvent(req, res, { ...event, action: AuditActions.LOGIN_FAILED, metadata: { reason: 'wrong_code' } });
@@ -141,13 +173,17 @@ authRouter.post('/mfa', loginRateLimiter, validate(z.object({ code: z.string().r
   }
   const verified = await prisma.user.updateMany({
     where: { id: user.id, status: 'ACTIVE', role: user.role, passwordHash: user.passwordHash,
-      mfaSecretEnc: user.mfaSecretEnc, OR: [{ mfaLastStep: null }, { mfaLastStep: { lt: step } }] },
+      mfaSecretEnc: user.mfaSecretEnc, ...(replacing ? {} : { OR: [{ mfaLastStep: null }, { mfaLastStep: { lt: step } }] }) },
     data: { mfaSecretEnc: encrypted, mfaLastStep: step, lastLoginAt: new Date(), failedLoginAttempts: 0, firstFailedLoginAt: null },
   });
   if (!verified.count) throw expired();
   await regenerate(req);
-  req.session.user = { userId: user.id, role: user.role, mfaVerified: true };
+  req.session.user = { userId: user.id, role: user.role, mfaVerified: true, mfaBinding: bindAuthenticator(encrypted) };
   await persist(req);
+  if (replacing) {
+    recordEvent(req, res, { action: AuditActions.MFA_RESET, resourceType: 'User', resourceId: user.id,
+      actor: { userId: user.id, userEmail: user.email, userRole: user.role }, metadata: { selfService: true, demoOnly: true } });
+  }
   recordEvent(req, res, { action: AuditActions.LOGIN_SUCCESS, resourceType: 'User', resourceId: user.id,
     actor: { userId: user.id, userEmail: user.email, userRole: user.role }, metadata: { mfa: true } });
   const { id, username, email, fullName, role, mustResetPassword } = user;

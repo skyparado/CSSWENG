@@ -109,7 +109,7 @@ Render's free plan keeps only a few days of logs, so also ask Dev 1 (who ran the
 
 **Step 8. Audit trail.** As the doctor, open **Audit Log**, filter the action `DEMO_ACCOUNT_PROVISIONED`. Expected: two entries, user role `SYSTEM` and no user, one per account. Click **Verify chain**. Expected: `Chain intact across all N entries`.
 
-**If something goes wrong:** the doctor unlocks a locked account in S18 (**Unlock**) and resets a forgotten secretary password (**Reset password**). For a lost authenticator, see `docs/MFA-RECOVERY.md`. Provisioning and the demo data only report problems and never stop the site from starting, so a failed start has another cause, usually `prisma migrate deploy` or the server itself: read that deploy's log.
+**If something goes wrong:** the doctor unlocks a locked account in S18 (**Unlock**) and resets a forgotten secretary password (**Reset password**). For a lost authenticator, or to hand the secretary account to someone new, the doctor uses **Reset authenticator** in S18, or the person clicks **Set up a new authenticator** on the sign-in page after typing their password (both demo only; see `docs/MFA-RECOVERY.md`). Provisioning and the demo data only report problems and never stop the site from starting, so a failed start has another cause, usually `prisma migrate deploy` or the server itself: read that deploy's log.
 
 ### If provisioning fails
 
@@ -179,6 +179,8 @@ Verified tablet submissions add named patient-reported allergies to the doctorâ€
 ## Intake tablet setup
 
 The intake works on any current Android tablet in Chrome (tested target: HONOR Pad X9a) and on any iPad in Safari (iPadOS 16 or later). Each platform has its own way to lock the tablet to one app. Do the common steps first, then the section for the device.
+
+The same steps are in the app: on S16 **Patient Intake**, click **How to lock the tablet (step by step)**, pick the tablet, and tick each step off. Printable versions: `docs/TABLET-KIOSK-SETUP.txt` (full) and `docs/TABLET-QUICK-CARD.txt` (one page).
 
 ### Common to every tablet
 

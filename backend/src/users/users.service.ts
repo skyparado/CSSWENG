@@ -1,6 +1,6 @@
 import type { Prisma, UserStatus } from '@prisma/client';
 import { prisma } from '../prisma.js';
-import { badRequest, notFound } from '../http.js';
+import { badRequest, notFound, HttpError } from '../http.js';
 import { assertPasswordAcceptable, nextPasswordHistory } from '../auth/passwordPolicy.js';
 import { hashPassword, verifyPassword } from '../auth/auth.service.js';
 import { isDevSeedIdentity, isProductionRuntime } from '../auth/devSeedIdentities.js';
@@ -365,4 +365,66 @@ export async function forcePasswordReset(id: string): Promise<AdminUser> {
     select: PUBLIC_SELECT,
   });
   return toPublic(user);
+}
+/**
+ * Doctor clears another account's authenticator so a new person, or the same
+ * person on a new phone, can enroll one at the next sign-in.
+ *
+ * Done together in one update so there is never a moment where the old
+ * holder could still sign in without an authenticator:
+ *   - the enrolled key and its replay counter are cleared
+ *   - a temporary password replaces the old one, and must be changed
+ *   - lockout counters are cleared, since a lost phone often follows a lockout
+ * Every existing session for the account ends on its next request, because
+ * sessions are tied to the key that was enrolled (see sessionRefresh.ts).
+ *
+ * A doctor cannot reset her own authenticator here: it would let anyone at an
+ * unlocked desk replace her second factor. docs/MFA-RECOVERY.md covers that case.
+ */
+export async function resetAuthenticator(
+  id: string,
+  actingDoctorId: string | undefined,
+  doctorPassword: string,
+  newPassword: string,
+): Promise<{ user: AdminUser; hadAuthenticator: boolean }> {
+  if (!actingDoctorId) throw new HttpError(401, 'Not authenticated');
+  if (id === actingDoctorId) {
+    throw badRequest('You cannot reset your own authenticator here. Follow the doctor recovery steps in the demo guide.');
+  }
+
+  const doctor = await prisma.user.findUnique({ where: { id: actingDoctorId } });
+  if (!doctor || !(await verifyPassword(doctor.passwordHash, doctorPassword))) {
+    throw new HttpError(403, 'Your password is incorrect');
+  }
+
+  const existing = await prisma.user.findUnique({ where: { id } });
+  if (!existing) throw notFound('User not found');
+  if (existing.status !== 'ACTIVE' && existing.status !== 'LOCKED') {
+    throw badRequest(`Cannot reset the authenticator of a ${existing.status} account.`);
+  }
+
+  await assertPasswordAcceptable(newPassword, {
+    username: existing.username,
+    email: existing.email,
+    fullName: existing.fullName,
+    passwordHash: existing.passwordHash,
+    passwordHistory: existing.passwordHistory,
+  });
+
+  const user = await prisma.user.update({
+    where: { id },
+    data: {
+      mfaSecretEnc: null,
+      mfaLastStep: null,
+      passwordHash: await hashPassword(newPassword),
+      passwordHistory: nextPasswordHistory(existing.passwordHash, existing.passwordHistory),
+      mustResetPassword: true,
+      status: 'ACTIVE',
+      failedLoginAttempts: 0,
+      firstFailedLoginAt: null,
+      lockedUntil: null,
+    },
+    select: PUBLIC_SELECT,
+  });
+  return { user: toPublic(user), hadAuthenticator: existing.mfaSecretEnc !== null };
 }

@@ -29,7 +29,8 @@ const TABS: Array<{ value: UserStatus | 'ALL'; label: string }> = [
  *
  * Covers the whole account lifecycle the SRS asks for: approve or reject a
  * request, revoke or reinstate access, unlock an account that hit the
- * failed-login threshold, and set a new password. Every one of these writes
+ * failed-login threshold, set a new password, and reset a lost or handed-over
+ * authenticator. Every one of these writes
  * an audit entry on the server.
  */
 export default function Users() {
@@ -43,6 +44,7 @@ export default function Users() {
   const [notice, setNotice] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [resetFor, setResetFor] = useState<AdminUser | null>(null);
+  const [authenticatorFor, setAuthenticatorFor] = useState<AdminUser | null>(null);
   const [approveFor, setApproveFor] = useState<AdminUser | null>(null);
   const [clinicsFor, setClinicsFor] = useState<AdminUser | null>(null);
 
@@ -188,6 +190,7 @@ export default function Users() {
                       busy={busyId === u.id}
                       onAct={act}
                       onResetPassword={() => setResetFor(u)}
+                      onResetAuthenticator={() => setAuthenticatorFor(u)}
                       onApprove={() => setApproveFor(u)}
                       onAssignClinics={() => setClinicsFor(u)}
                     />
@@ -256,6 +259,22 @@ export default function Users() {
         />
       )}
 
+      {authenticatorFor && (
+        <ResetAuthenticatorDialog
+          user={authenticatorFor}
+          onClose={() => setAuthenticatorFor(null)}
+          onDone={() => {
+            const name = authenticatorFor.fullName;
+            setAuthenticatorFor(null);
+            setNotice(
+              `Reset the authenticator for ${name}. Give the temporary password in person; ` +
+                'they will set up a new authenticator at their next sign-in.',
+            );
+            reload();
+          }}
+        />
+      )}
+
       {resetFor && (
         <ResetPasswordDialog
           user={resetFor}
@@ -279,6 +298,7 @@ function RowActions({
   busy,
   onAct,
   onResetPassword,
+  onResetAuthenticator,
   onApprove,
   onAssignClinics,
 }: {
@@ -287,6 +307,7 @@ function RowActions({
   busy: boolean;
   onAct: (u: AdminUser, label: string, run: () => Promise<unknown>) => void;
   onResetPassword: () => void;
+  onResetAuthenticator: () => void;
   onApprove: () => void;
   onAssignClinics: () => void;
 }) {
@@ -368,6 +389,12 @@ function RowActions({
           <button type="button" disabled={busy} onClick={onResetPassword}>
             Reset password
           </button>
+          {/* Not on her own row: the server refuses it, see docs/MFA-RECOVERY.md. */}
+          {!isSelf && (user.status === 'ACTIVE' || user.status === 'LOCKED') && (
+            <button type="button" disabled={busy} onClick={onResetAuthenticator}>
+              Reset authenticator
+            </button>
+          )}
         </>
       )}
     </div>
@@ -776,7 +803,97 @@ function ResetPasswordDialog({
   );
 }
 
-/** Plain modal shell shared by the two account dialogs. */
+/**
+ * Clears another account's authenticator. Used when a phone is lost, or when
+ * the account is handed to a different person who needs their own
+ * authenticator. Sets a temporary password at the same time, so only the
+ * person the doctor hands it to can enroll the new authenticator.
+ */
+function ResetAuthenticatorDialog({
+  user,
+  onClose,
+  onDone,
+}: {
+  user: AdminUser;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const [doctorPassword, setDoctorPassword] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setBusy(true);
+    try {
+      await adminApi.resetAuthenticator(user.id, doctorPassword, password);
+      onDone();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog title={`Reset authenticator for ${user.fullName}`} onClose={onClose}>
+      <form onSubmit={submit}>
+        <p className="muted">
+          Use this when the phone with the authenticator app is lost, or when
+          someone new will use this account. What happens:
+        </p>
+        <ol className="small">
+          <li>The old authenticator stops working right away, and anyone signed in to this account is signed out.</li>
+          <li>The account gets the temporary password you type below. Give it to the person in person.</li>
+          <li>At their next sign-in they see a setup key and add it to their own authenticator app.</li>
+          <li>They then choose a new password.</li>
+        </ol>
+
+        <label htmlFor="mfa-reset-password">Temporary password for {user.fullName}</label>
+        <input
+          id="mfa-reset-password"
+          type="text"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          minLength={12}
+          required
+          autoFocus
+          autoComplete="off"
+        />
+        <p className="muted small">At least 12 characters, with an uppercase letter, a lowercase letter and a number.</p>
+
+        <label htmlFor="mfa-reset-doctor-password">Your password, to confirm</label>
+        <input
+          id="mfa-reset-doctor-password"
+          type="password"
+          value={doctorPassword}
+          onChange={(e) => setDoctorPassword(e.target.value)}
+          required
+          autoComplete="current-password"
+        />
+
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+
+        <div className="row actions-row dialog-actions">
+          <button type="submit" className="primary" disabled={busy}>
+            {busy ? 'Resetting...' : 'Reset authenticator'}
+          </button>
+          <button type="button" onClick={onClose} disabled={busy}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+/** Plain modal shell shared by the account dialogs. */
 function Dialog({
   title,
   onClose,

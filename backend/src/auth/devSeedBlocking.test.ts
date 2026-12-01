@@ -29,12 +29,18 @@ vi.mock('../prisma.js', () => ({
 }));
 
 const { refreshSessionUser } = await import('./sessionRefresh.js');
+const { bindAuthenticator } = await import('./totp.js');
 const { isDevSeedIdentity } = await import('./devSeedIdentities.js');
 const { isDevelopmentAccount } = await import('./auth.service.js');
 
-type Row = { id: string; email: string; username: string; status: string; role: string; mustResetPassword: boolean };
+type Row = {
+  id: string; email: string; username: string; status: string; role: string; mustResetPassword: boolean;
+  /** Encrypted authenticator key. The middleware ties the session to it. */
+  mfaSecretEnc: string | null;
+};
 const row = (over: Partial<Row> = {}): Row => ({
-  id: 'u1', email: 'ana@clinic.ph', username: 'ana', status: 'ACTIVE', role: 'DOCTOR', mustResetPassword: false, ...over,
+  id: 'u1', email: 'ana@clinic.ph', username: 'ana', status: 'ACTIVE', role: 'DOCTOR', mustResetPassword: false,
+  mfaSecretEnc: 'enc-ana', ...over,
 });
 
 async function request(user: Row | null, path = '/api/patients', session: Record<string, unknown> = {}) {
@@ -42,7 +48,17 @@ async function request(user: Row | null, path = '/api/patients', session: Record
   const destroy = vi.fn((cb: () => void) => cb());
   const req = {
     originalUrl: path,
-    session: { user: { userId: 'u1', role: 'DOCTOR', mfaVerified: true, ...session }, destroy },
+    session: {
+      user: {
+        userId: 'u1', role: 'DOCTOR', mfaVerified: true,
+        // A real session carries the binding of the authenticator enrolled now.
+        // Without it the middleware refuses the request before it ever reaches
+        // the identity check this file is about.
+        mfaBinding: user?.mfaSecretEnc ? bindAuthenticator(user.mfaSecretEnc) : undefined,
+        ...session,
+      },
+      destroy,
+    },
   } as unknown as Request;
   let error: unknown = 'next not called';
   await refreshSessionUser(req, {} as Response, ((e?: unknown) => { error = e; }) as NextFunction);
@@ -70,7 +86,10 @@ describe('refreshSessionUser: development seed accounts in production', () => {
     expect(otherAccess).not.toHaveBeenCalled();
     expect(findUnique.mock.calls[0]?.[0]).toEqual({
       where: { id: 'u1' },
-      select: { id: true, email: true, username: true, status: true, role: true, mustResetPassword: true },
+      select: {
+        id: true, email: true, username: true, status: true, role: true, mustResetPassword: true,
+        mfaSecretEnc: true,
+      },
     });
   });
 
@@ -114,6 +133,25 @@ describe('refreshSessionUser: development seed accounts in production', () => {
     expect(reset.error).toMatchObject({ status: 403, details: { mustResetPassword: true } });
     expect(reset.destroyed).toBe(false);
     expect((await request(row({ mustResetPassword: true }), '/api/auth/change-password')).error).toBeUndefined();
+  });
+
+  it('ends the session when the enrolled authenticator is not the one it signed in with', async () => {
+    // A doctor's authenticator reset clears the key and a self-service reset
+    // replaces it. Either way every session the old holder had must end on its
+    // next request, because the session is tied to the key it verified with.
+    const stale = await request(row(), '/api/patients', { mfaBinding: 'not-the-enrolled-key' });
+    expect(stale.error?.status).toBe(401);
+    expect(stale.destroyed).toBe(true);
+
+    const cleared = await request(row({ mfaSecretEnc: null }));
+    expect(cleared.error?.status).toBe(401);
+    expect(cleared.destroyed).toBe(true);
+
+    const rotated = await request(row({ mfaSecretEnc: 'enc-rotated' }), '/api/patients', {
+      mfaBinding: bindAuthenticator('enc-ana'),
+    });
+    expect(rotated.error?.status).toBe(401);
+    expect(rotated.destroyed).toBe(true);
   });
 
   it('stays cheap: 50,000 checks well under a second (a regression guard, not the measurement)', () => {
