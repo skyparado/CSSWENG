@@ -23,7 +23,7 @@ const env = (over: Record<string, string | undefined> = {}): NodeJS.ProcessEnv =
 
 function capture() {
   const lines: string[] = [];
-  return { lines, out: { log: (m: string) => lines.push(m), warn: (m: string) => lines.push(m) } };
+  return { lines, out: { log: (m: string) => void lines.push(m), error: (m: string) => void lines.push(m) } };
 }
 
 describe('readProvisionInput', () => {
@@ -70,7 +70,7 @@ describe('runProvisioning refuses unsafe input before touching the database', ()
     ['one username for both', env({ DEMO_SECRETARY_USERNAME: 'demo.md' }), /different usernames/],
   ])('%s', async (_label, input, expected) => {
     const { lines, out } = capture();
-    expect(await runProvisioning(input, out)).toBe(false);
+    expect(await runProvisioning(input, out)).toEqual({ outcome: 'invalid-config', exitCode: 2 });
     const printed = lines.join('\n');
     expect(printed).toMatch(expected);
     for (const secret of [input.DEMO_DOCTOR_PASSWORD, input.DEMO_SECRETARY_PASSWORD]) {

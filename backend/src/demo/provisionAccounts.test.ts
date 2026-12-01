@@ -7,6 +7,7 @@ import { verifyPassword } from '../auth/auth.service.js';
 import { authenticatorCode, matchingStep } from '../auth/totp.js';
 import { loginAgent, signInStaff } from '../test-utils/authAgent.js';
 import { provisionDemoAccounts, ProvisionError, type ProvisionInput } from './provisionAccounts.js';
+import { runProvisioning } from './provisionCli.js';
 import { DemoStaffMissingError, findDemoStaff } from './seedDemo.js';
 
 /**
@@ -102,17 +103,62 @@ describe('provisionDemoAccounts', () => {
   });
 
   it('refuses, writing nothing, when only one account exists or an identity is taken', async () => {
+    const snapshot = () => prisma.user.findMany({ where: { username: { in: [main.doctor.username, main.secretary.username] } }, orderBy: { username: 'asc' } });
+    const before = await snapshot();
+
+    // Partial state: the doctor exists, this secretary does not.
     const half = input('half', { doctor: main.doctor });
-    await expect(provisionDemoAccounts(half, log)).rejects.toBeInstanceOf(ProvisionError);
+    const partial = await provisionDemoAccounts(half, log).catch((e) => e);
+    expect(partial).toBeInstanceOf(ProvisionError);
+    expect(partial).toMatchObject({ kind: 'conflict' });
+    expect(partial.message).toMatch(/^Partial state: the demo doctor account exists, but the demo secretary account does not\./);
+
+    // Email taken by another account.
     const emailTaken = input('mail', { secretary: { ...input('mail').secretary, email: main.doctor.email } });
-    await expect(provisionDemoAccounts(emailTaken, log)).rejects.toBeInstanceOf(ProvisionError);
-    expect(await track([half.secretary.username, emailTaken.doctor.username])).toHaveLength(0);
+    const mail = await provisionDemoAccounts(emailTaken, log).catch((e) => e);
+    expect(mail).toMatchObject({ kind: 'conflict' });
+    expect(mail.message).toMatch(/DEMO_SECRETARY_EMAIL is already used by an existing doctor account/);
+
+    // Username taken by another account.
+    const userTaken = input('user', { secretary: { ...input('user').secretary, username: main.doctor.username } });
+    const user = await provisionDemoAccounts(userTaken, log).catch((e) => e);
+    expect(user).toMatchObject({ kind: 'conflict' });
+    expect(user.message).toMatch(/DEMO_SECRETARY_USERNAME ".*" is already used by an existing doctor account with a different email/);
+
+    expect(await track([half.secretary.username, emailTaken.doctor.username, userTaken.doctor.username])).toHaveLength(0);
+    // The accounts in the way are untouched: no reset, rename or delete.
+    expect(await snapshot()).toEqual(before);
+    for (const e of [partial, mail, user]) {
+      for (const secret of [main.doctor.password, main.secretary.password]) expect(e.message).not.toContain(secret);
+    }
+  });
+
+  it('matches an existing email stored in different case, instead of creating a near-duplicate', async () => {
+    const tag = 'case';
+    const existing = await prisma.user.create({
+      data: { username: `prov-old-${tag}-${suffix}`, email: `Prov-Sec-${tag}-${suffix}@Example.org`, fullName: 'Old row', role: 'SECRETARY', status: 'ACTIVE', passwordHash: 'x' },
+    });
+    userIds.add(existing.id);
+    const attempt = input(tag);
+    await expect(provisionDemoAccounts(attempt, log)).rejects.toMatchObject({ kind: 'conflict', message: expect.stringMatching(/DEMO_SECRETARY_EMAIL is already used/) });
+    expect(await track([attempt.doctor.username, attempt.secretary.username])).toHaveLength(0);
   });
 
   it('refuses an unknown or inactive clinic without creating anyone', async () => {
     const bad = input('clinic', { clinicIds: ['no-such-clinic'] });
-    await expect(provisionDemoAccounts(bad, log)).rejects.toThrow(/no-such-clinic/);
+    await expect(provisionDemoAccounts(bad, log)).rejects.toMatchObject({ kind: 'invalid-config', message: expect.stringMatching(/no-such-clinic/) });
     expect(await track([bad.doctor.username, bad.secretary.username])).toHaveLength(0);
+  });
+
+  it('leaves the accounts exactly as they were once the temporary variables are removed', async () => {
+    const names = [main.doctor.username, main.secretary.username];
+    const before = await prisma.user.findMany({ where: { username: { in: names } }, orderBy: { username: 'asc' } });
+    const lines: string[] = [];
+    const out = { log: (m: string) => void lines.push(m), error: (m: string) => void lines.push(m) };
+    const removed = { DEMO_DOCTOR_USERNAME: main.doctor.username, DEMO_SECRETARY_USERNAME: main.secretary.username };
+    expect(await runProvisioning(removed, out, { ifConfigured: true })).toEqual({ outcome: 'skipped', exitCode: 0 });
+    expect(await prisma.user.findMany({ where: { username: { in: names } }, orderBy: { username: 'asc' } })).toEqual(before);
+    expect(lines.join('\n')).toMatch(/SKIPPED/);
   });
 
   it('creates each account once when two starts race', async () => {
@@ -230,6 +276,49 @@ describe('development seed accounts on a production runtime', () => {
         });
         expect(res.status).toBe(400);
         expect(res.body.error).toMatch(/reserved/);
+      });
+    } finally {
+      await doctor.cleanup();
+    }
+  });
+
+  it('refuses case and whitespace variants at sign-in on Render', async () => {
+    await withRender(async () => {
+      for (const username of ['  FRONTDESK ', 'FrontDesk', 'APACIO']) {
+        const res = await request(app).post('/api/auth/login').send({ username, password });
+        expect(res.status).toBe(401);
+        expect(res.body.error).toBe('Invalid credentials');
+      }
+    });
+  });
+
+  it('refuses case and whitespace variants in S18, and still creates similar legitimate accounts', async () => {
+    const doctor = await loginAgent(app, 'DOCTOR');
+    const create = (username: string, email: string) => doctor.agent.post('/api/users').send({
+      username, email, fullName: 'Variant test', password: 'Rq7#tYu2!pLm9vXc', role: 'SECRETARY',
+    });
+    try {
+      await withRender(async () => {
+        for (const [username, email] of [
+          [' APACIO ', `v1-${suffix}@example.org`],
+          ['MReyes', `v2-${suffix}@example.org`],
+          [`variant-${suffix}`, ' Secretary@Pacio.Clinic.Local '],
+        ] as const) {
+          const res = await create(username, email);
+          expect(res.status).toBe(400);
+          expect(res.body.error).toMatch(/reserved/);
+        }
+
+        // Similar but different: not a seed identity, so not blocked.
+        const legit = await create(`apacio.demo-${suffix}`, ` Apacio.Demo-${suffix}@Example.org `);
+        expect(legit.status).toBe(201);
+        userIds.add(legit.body.id);
+        expect(legit.body).toMatchObject({ username: `apacio.demo-${suffix}`, email: `apacio.demo-${suffix}@example.org` });
+
+        // The same address in other case is the same address.
+        const dup = await create(`apacio.copy-${suffix}`, `APACIO.DEMO-${suffix}@EXAMPLE.ORG`);
+        expect(dup.status).toBe(400);
+        expect(dup.body.error).toMatch(/email already exists/);
       });
     } finally {
       await doctor.cleanup();

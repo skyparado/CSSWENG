@@ -61,7 +61,9 @@ export const usernameSchema = z
 /** Doctor creates a staff account directly (status = ACTIVE on create). */
 export const userCreateSchema = z.object({
   username: usernameSchema,
-  email: z.string().email().max(254),
+  // Trimmed and lowercased like the username, so "Ana@Clinic.ph " and
+  // "ana@clinic.ph" are one address, not two accounts.
+  email: z.string().trim().toLowerCase().email().max(254),
   fullName: z.string().trim().min(1).max(120),
   password: passwordSchema,
   role: userRoleEnum,

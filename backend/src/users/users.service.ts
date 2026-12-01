@@ -103,7 +103,11 @@ export async function createUser(
     throw badRequest('That username or email is reserved for local development. Choose another.');
   }
 
-  const existingEmail = await prisma.user.findUnique({ where: { email: input.email } });
+  // Case-insensitive, so a row saved before emails were lowercased still counts.
+  const existingEmail = await prisma.user.findFirst({
+    where: { email: { equals: input.email, mode: 'insensitive' } },
+    select: { id: true },
+  });
   if (existingEmail) throw badRequest('A user with that email already exists');
 
   const existingUsername = await prisma.user.findUnique({
