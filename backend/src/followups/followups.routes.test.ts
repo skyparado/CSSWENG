@@ -520,3 +520,85 @@ describe('POST /api/outreach-logs', () => {
     expect(res.status).toBe(409);
   });
 });
+
+/**
+ * Review items A-M4 and B-H6. The Secretary works the follow-up list by phone,
+ * so she needs the patient, the due date and the contact history, but the
+ * clinical reason for the recall is a clinical note and is not hers to read.
+ *
+ * `present()` in followups.routes.ts removes those fields for any role other
+ * than Doctor. Nothing asserted that until now, so a refactor could have
+ * dropped the redaction and the suite would still have passed.
+ */
+describe('role redaction of clinical fields (A-M4, B-H6)', () => {
+  const clinicalTask = {
+    ...openTask,
+    reason: 'Glaucoma review, pressures rising',
+    closureNote: 'Patient seen, IOP stable',
+    recallRule: 'ANNUAL',
+    recallIntervalDays: 365,
+  };
+  const CLINICAL = ['reason', 'closureNote', 'recallRule', 'recallIntervalDays'] as const;
+
+  it('omits the clinical fields from the Secretary list, and keeps what she needs', async () => {
+    db.followUp.findMany.mockResolvedValue([clinicalTask]);
+    db.followUp.count.mockResolvedValue(1);
+
+    const res = await request(secretaryApp).get('/api/follow-ups/due?withinDays=7');
+
+    expect(res.status).toBe(200);
+    const row = res.body.items[0];
+    for (const field of CLINICAL) expect(row).not.toHaveProperty(field);
+    // The administrative half of the row is still there, or she cannot work it.
+    expect(row.patient.firstName).toBe('Juan');
+    expect(row.patient.mobileNumber).toBe('+639171234567');
+    expect(row.dueDate).toBeTruthy();
+    expect(row.taskType).toBe('CHECK_UP');
+  });
+
+  it('gives the Doctor the same row with the clinical fields intact', async () => {
+    db.followUp.findMany.mockResolvedValue([clinicalTask]);
+    db.followUp.count.mockResolvedValue(1);
+
+    const res = await request(doctorApp).get('/api/follow-ups/due?withinDays=7');
+
+    expect(res.status).toBe(200);
+    const row = res.body.items[0];
+    expect(row.reason).toBe('Glaucoma review, pressures rising');
+    expect(row.closureNote).toBe('Patient seen, IOP stable');
+    expect(row.recallRule).toBe('ANNUAL');
+    expect(row.recallIntervalDays).toBe(365);
+  });
+
+  it('omits them from the overdue list too, not just the due list', async () => {
+    const past = new Date(Date.now() - 5 * 86_400_000);
+    past.setUTCHours(0, 0, 0, 0);
+    db.followUp.findMany.mockResolvedValue([{ ...clinicalTask, dueDate: past }]);
+    db.followUp.count.mockResolvedValue(1);
+
+    const res = await request(secretaryApp).get('/api/follow-ups/overdue');
+
+    expect(res.status).toBe(200);
+    for (const field of CLINICAL) expect(res.body.items[0]).not.toHaveProperty(field);
+  });
+
+  it('omits them from a single task as well as the lists', async () => {
+    db.followUp.findUnique.mockResolvedValue({ ...clinicalTask, outreachLogs: [] });
+
+    const res = await request(secretaryApp).get('/api/follow-ups/f1');
+
+    expect(res.status).toBe(200);
+    for (const field of CLINICAL) expect(res.body).not.toHaveProperty(field);
+    expect(res.body.patient.firstName).toBe('Juan');
+  });
+
+  it('refuses a reason search by the Secretary and allows it for the Doctor', async () => {
+    const refused = await request(secretaryApp).get('/api/follow-ups/due?reason=glaucoma');
+    expect(refused.status).toBe(403);
+    // Refused before any query runs, so the encrypted column is never scanned.
+    expect(db.followUp.findMany).not.toHaveBeenCalled();
+
+    const allowed = await request(doctorApp).get('/api/follow-ups/due?reason=glaucoma');
+    expect(allowed.status).toBe(200);
+  });
+});
