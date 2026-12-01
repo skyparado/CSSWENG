@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { PATIENT_ID, UERM_ID, nextMondayInManila, signIn } from './helpers';
+import { createFollowUp, createPatient, manilaDate } from './support';
 
 test.describe('S13 appointment booking', () => {
   test('books, reschedules and cancels with a reason; the history keeps the original booking', async ({ page }) => {
@@ -150,9 +151,18 @@ test.describe('FR-5.6.12 entry points into the patient summary', () => {
 
   test('from the follow-up dashboard', async ({ page }) => {
     await signIn(page, 'DOCTOR');
+    // The button lives in a task row, so this test needs a task of its own
+    // rather than relying on whatever the seed happens to leave due today.
+    const patient = await createPatient(page);
+    const reason = `Summary entry point ${Date.now()}`;
+    await createFollowUp(page, { patientId: patient.id, reason, dueDate: manilaDate(-2) });
+
     await page.goto('/#/follow-ups');
-    await page.getByRole('button', { name: 'Open Patient' }).first().click();
-    await expect(page).toHaveURL(new RegExp(`#/patients/${PATIENT_ID}`));
+    const row = page.getByTestId('followup-row').filter({ hasText: reason });
+    await expect(row).toBeVisible();
+    await row.getByRole('button', { name: 'Open Patient' }).click();
+
+    await expect(page).toHaveURL(new RegExp(`#/patients/${patient.id}`));
   });
 
   test('the Secretary gets no link, because she cannot read clinical notes', async ({ page }) => {
