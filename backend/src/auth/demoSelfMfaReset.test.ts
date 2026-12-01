@@ -8,6 +8,7 @@ import { hashPassword } from './auth.service.js';
 import { authenticatorCode } from './totp.js';
 import { decrypt } from '../lib/fieldCrypto.js';
 import { signInStaff } from '../test-utils/authAgent.js';
+import { drainAuditWrites, waitForAudit } from '../test-utils/waitForAudit.js';
 
 /**
  * DEMO ONLY: "Set up a new authenticator" on the sign-in page
@@ -80,8 +81,14 @@ describe('demo self-service authenticator reset', () => {
       // The old holder is signed out.
       await t.oldAgent.get('/api/auth/me').expect(401);
 
-      const audit = await prisma.auditLog.findFirst({ where: { action: 'MFA_RESET', resourceId: t.user.id } });
-      expect(audit?.metadata).toMatchObject({ selfService: true, demoOnly: true });
-    } finally { await prisma.user.delete({ where: { id: t.user.id } }); }
+      // Audit writes are fire-and-forget, so poll rather than read once: the
+      // row is not guaranteed to exist the instant the HTTP call returns.
+      const audit = await waitForAudit({ action: 'MFA_RESET', resourceId: t.user.id });
+      expect(audit.metadata).toMatchObject({ selfService: true, demoOnly: true });
+    } finally {
+      // Let any queued write drain before the row it refers to disappears.
+      await drainAuditWrites();
+      await prisma.user.delete({ where: { id: t.user.id } });
+    }
   });
 });
