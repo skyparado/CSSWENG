@@ -1,6 +1,147 @@
+## 1.2 Table Summary
+
+Generated from backend/prisma/schema.prisma by `node scripts/data-dictionary.mjs`. Do not hand-edit: run the script again. Table and column names are the names the database actually uses: the Prisma schema declares no @@map, so every table is created with its model name, quoted and case-sensitive, for example "ExamFinding". The Module column names the SDD component that owns the table.
+
+| Table Name | Description | Module |
+|---|---|---|
+| Patient | Shared patient chart (data dictionary 1.4.4). | Patient Charts |
+| Encounter | One patient visit at one clinic (S06 visit list, S07 header). | Patient Charts |
+| ClinicalNote | Consultation note (S07) or a dated addendum to it. | Patient Charts |
+| ExamFinding | One eye-specific measurement (S07 examination table, S08 comparison). | Lab/Exam Compare |
+| LabResult | Laboratory or diagnostic result, usually from an outside laboratory (S08 "Add Lab Result"). | Lab/Exam Compare |
+| Problem | One entry of the patient's problem list (S06 "Active Problems"). | Patient Charts |
+| User | Staff account. | Access & Audit |
+| Clinic | — | Clinic & Appts |
+| ClinicSchedule | One operating-hours window for a clinic on a weekday (0 = Sunday … 6 = Saturday). | Clinic & Appts |
+| Appointment | — | Clinic & Appts |
+| AppointmentEvent | Append-only history of an appointment: the original booking is kept when it is rescheduled or cancelled. | Clinic & Appts |
+| DocumentRequest | A document generation request. | Reports/PDF |
+| Document | A generated, stored document (PDF in S3). | Reports/PDF |
+| DocumentDelivery | Every time a signed document was emailed or printed (Document.sent* holds the latest). | Reports/PDF |
+| PatientConsent | Evidence of a consent decision. | Intake/Follow-up |
+| FollowUp | A follow-up visit, check-up, lab test, injection or procedure a patient is due for. | Follow-up |
+| OutreachLog | One contact attempt for a follow-up. | Follow-up |
+| ReminderDelivery | Persistent send tracking for automated reminders. | Follow-up |
+| Medication | Versioned medication entry. | Meds & Health |
+| Allergy | A recorded allergy. | Meds & Health |
+| AuditLog | Append-only audit log of every meaningful action in the system. | Access & Audit |
+| ClinicalImage | A clinical image uploaded by a Doctor for a patient, optionally tied to a specific appointment (visit). | Images & Drawing |
+| ImageAnnotation | A versioned Konva drawing/annotation layer over a ClinicalImage. | Images & Drawing |
+| TabletIntakeSession | A supervised intake handover. | Tablet Intake |
+| TabletIntakeSubmission | The one-and-only form submission for a given session. | Tablet Intake |
+| UserClinic | Many-to-many assignment of users to clinics. | Access & Audit |
+| ReportExport | A report export prepared by a background job (SDD 5.2: large exports are rendered in the background and the user is told when the file is ready). | Reports/PDF |
+| PatientRightsRequest | A patient's request to access, copy or correct their record. | Data Privacy |
+| MedicationReview | The Doctor confirming, at a visit, that the patient's medication list is current (Dev 3, medication review per visit). | Meds & Health |
+| ReportedMedicineDecision | A decision on one item in the immutable tablet submission. | Meds & Health |
+| MedicationReference | Published versions are immutable. | Meds & Health |
+| ClinicalLookup | A clinical lookup list the Doctor maintains herself, without a release (SRS 4.2). | Lab/Exam Compare |
+
+## 1.3 Relationships
+
+Every foreign key in the schema. Cardinality is 1 : 0..1 where the foreign key is unique and 1 : 0..* otherwise. On delete records what the database does to the child row when the parent is removed.
+
+| Parent Table | Child Table | Cardinality | Foreign Key | Description |
+|---|---|---|---|---|
+| Clinic | Patient | 1 : 0..* | registeredClinicId | Clinic of first registration. On delete: Restrict. |
+| User | Patient | 1 : 0..* | createdById | Staff member who created the row. On delete: Restrict. |
+| Patient | Encounter | 1 : 0..* | patientId | Patient the row belongs to. On delete: Restrict. |
+| Clinic | Encounter | 1 : 0..* | clinicId | Clinic the row belongs to. On delete: Restrict. |
+| Appointment | Encounter | 1 : 0..1 | appointmentId | Set when the visit came from a booked appointment. One encounter per appointment. On delete: SetNull. |
+| User | Encounter | 1 : 0..* | attendingDoctorId | Doctor attending the visit. On delete: Restrict. |
+| User | Encounter | 1 : 0..* | createdById | Staff member who created the row. On delete: Restrict. |
+| Encounter | ClinicalNote | 1 : 0..* | encounterId | Visit the row belongs to. On delete: Restrict. |
+| ClinicalNote | ClinicalNote | 1 : 0..* | parentNoteId | Primary note this addendum belongs to. On delete: Restrict. |
+| User | ClinicalNote | 1 : 0..* | authorId | Doctor who wrote the note. On delete: Restrict. |
+| User | ClinicalNote | 1 : 0..* | signedById | Doctor who applied the electronic signature. On delete: Restrict. |
+| Patient | ExamFinding | 1 : 0..* | patientId | Patient the row belongs to. On delete: Restrict. |
+| Encounter | ExamFinding | 1 : 0..* | encounterId | Visit the row belongs to. On delete: Restrict. |
+| Clinic | ExamFinding | 1 : 0..* | clinicId | Clinic the row belongs to. On delete: Restrict. |
+| ExamFinding | ExamFinding | 1 : 0..1 | amendsFindingId | Unique: a finding can be corrected once; later corrections amend the latest row. On delete: Restrict. |
+| User | ExamFinding | 1 : 0..* | recordedById | Staff member who recorded it. On delete: Restrict. |
+| Patient | LabResult | 1 : 0..* | patientId | Patient the row belongs to. On delete: Restrict. |
+| Encounter | LabResult | 1 : 0..* | encounterId | Optional: patients often bring results that are not tied to a visit. On delete: Restrict. |
+| Clinic | LabResult | 1 : 0..* | clinicId | Clinic the row belongs to. On delete: Restrict. |
+| LabResult | LabResult | 1 : 0..1 | amendsLabResultId | Unique: a result can be corrected once; later corrections amend the latest row. On delete: Restrict. |
+| User | LabResult | 1 : 0..* | recordedById | Staff member who recorded it. On delete: Restrict. |
+| Patient | Problem | 1 : 0..* | patientId | Patient the row belongs to. On delete: Restrict. |
+| Clinic | Problem | 1 : 0..* | clinicId | Clinic of the originating visit. On delete: Restrict. |
+| Encounter | Problem | 1 : 0..* | encounterId | The visit whose signed note first recorded this problem. On delete: Restrict. |
+| User | Problem | 1 : 0..* | resolvedById | Doctor who resolved it. On delete: Restrict. |
+| User | User | 1 : 0..* | approvedById | Doctor who approved it. On delete: SetNull. |
+| Clinic | ClinicSchedule | 1 : 0..* | clinicId | Clinic the row belongs to. On delete: Cascade. |
+| Clinic | Appointment | 1 : 0..* | clinicId | Clinic the row belongs to. On delete: Restrict. |
+| Patient | Appointment | 1 : 0..* | patientId | Patient the row belongs to. On delete: Restrict. |
+| User | Appointment | 1 : 0..* | walkInApprovedById | Doctor who approved the walk-in. On delete: Restrict. |
+| Appointment | AppointmentEvent | 1 : 0..* | appointmentId | Appointment the row belongs to. On delete: Cascade. |
+| User | AppointmentEvent | 1 : 0..* | actorId | User who performed the action. On delete: SetNull. |
+| Clinic | DocumentRequest | 1 : 0..* | clinicId | Clinic the row belongs to. On delete: Restrict. |
+| Patient | DocumentRequest | 1 : 0..* | patientId | Patient the row belongs to. On delete: Restrict. |
+| User | DocumentRequest | 1 : 0..* | requestedById | Staff member who made the request. On delete: SetNull. |
+| Clinic | Document | 1 : 0..* | clinicId | Clinic the row belongs to. On delete: Restrict. |
+| Patient | Document | 1 : 0..* | patientId | Patient the row belongs to. On delete: Restrict. |
+| DocumentRequest | Document | 1 : 0..1 | requestId | The DocumentRequest this row belongs to. On delete: Restrict. |
+| User | Document | 1 : 0..* | signedById | Doctor who applied the electronic signature. On delete: Restrict. |
+| User | Document | 1 : 0..* | sentById | Staff member who sent it. On delete: Restrict. |
+| Document | Document | 1 : 0..1 | previousVersionId | The Document this row belongs to. On delete: Restrict. |
+| Document | DocumentDelivery | 1 : 0..* | documentId | Document the row belongs to. On delete: Cascade. |
+| User | DocumentDelivery | 1 : 0..* | sentById | Staff member who sent it. On delete: Restrict. |
+| Patient | PatientConsent | 1 : 0..* | patientId | Patient the row belongs to. On delete: Restrict. |
+| User | PatientConsent | 1 : 0..* | recordedById | Staff member who recorded it. On delete: Restrict. |
+| User | PatientConsent | 1 : 0..* | withdrawnById | Staff member who recorded the withdrawal. On delete: Restrict. |
+| TabletIntakeSession | PatientConsent | 1 : 0..* | intakeSessionId | Set when the consent was captured on the shared clinic tablet. On delete: Restrict. |
+| Patient | FollowUp | 1 : 0..* | patientId | Patient the row belongs to. On delete: Restrict. |
+| Clinic | FollowUp | 1 : 0..* | clinicId | Clinic the row belongs to. On delete: Restrict. |
+| Appointment | FollowUp | 1 : 0..* | appointmentId | Appointment the row belongs to. On delete: Restrict. |
+| User | FollowUp | 1 : 0..* | createdById | Staff member who created the row. On delete: Restrict. |
+| User | FollowUp | 1 : 0..* | completedById | Staff member who completed the task. On delete: Restrict. |
+| Encounter | FollowUp | 1 : 0..* | encounterId | The visit this task was set from (a follow-up belongs to one visit). On delete: Restrict. |
+| FollowUp | OutreachLog | 1 : 0..* | followUpId | Follow-up task the row belongs to. On delete: Restrict. |
+| Patient | OutreachLog | 1 : 0..* | patientId | Patient the row belongs to. On delete: Restrict. |
+| Clinic | OutreachLog | 1 : 0..* | clinicId | Clinic the row belongs to. On delete: Restrict. |
+| PatientConsent | OutreachLog | 1 : 0..* | consentId | Consent the message was sent under. On delete: Restrict. |
+| User | OutreachLog | 1 : 0..* | contactedById | The User this row belongs to. On delete: Restrict. |
+| FollowUp | ReminderDelivery | 1 : 0..* | followUpId | Follow-up task the row belongs to. On delete: Restrict. |
+| PatientConsent | ReminderDelivery | 1 : 0..* | consentId | Consent the message was sent under. On delete: Restrict. |
+| Patient | Medication | 1 : 0..* | patientId | Patient the row belongs to. On delete: Restrict. |
+| Clinic | Medication | 1 : 0..* | clinicId | Clinic the row belongs to. On delete: Restrict. |
+| Document | Medication | 1 : 0..* | documentId | Document the row belongs to. On delete: Restrict. |
+| User | Medication | 1 : 0..* | recordedById | Staff member who recorded it. On delete: Restrict. |
+| Medication | Medication | 1 : 0..1 | supersedesMedicationId | Earlier version of this medication record. On delete: Restrict. |
+| TabletIntakeSession | Allergy | 1 : 0..* | intakeSessionId | Tablet intake session the row came from. On delete: SetNull. |
+| Patient | Allergy | 1 : 0..* | patientId | Patient the row belongs to. On delete: Restrict. |
+| Clinic | Allergy | 1 : 0..* | clinicId | Clinic the row belongs to. On delete: Restrict. |
+| User | Allergy | 1 : 0..* | recordedById | Staff member who recorded it. On delete: Restrict. |
+| Patient | ClinicalImage | 1 : 0..* | patientId | Patient the row belongs to. On delete: Cascade. |
+| Appointment | ClinicalImage | 1 : 0..* | appointmentId | Appointment the row belongs to. On delete: SetNull. |
+| User | ClinicalImage | 1 : 0..* | uploadedById | Staff member who uploaded the file. On delete: SetNull. |
+| Encounter | ClinicalImage | 1 : 0..* | visitId, patientId | The Encounter this row belongs to. On delete: Restrict. |
+| ClinicalImage | ImageAnnotation | 1 : 0..* | clinicalImageId | Image the annotation was drawn on. On delete: Cascade. |
+| User | ImageAnnotation | 1 : 0..* | createdById | Staff member who created the row. On delete: SetNull. |
+| Clinic | TabletIntakeSession | 1 : 0..* | clinicId | Clinic the row belongs to. On delete: Cascade. |
+| User | TabletIntakeSession | 1 : 0..* | startedBySecretaryId | Secretary who started the supervised intake. On delete: SetNull. |
+| TabletIntakeSession | TabletIntakeSubmission | 1 : 0..1 | sessionId | The TabletIntakeSession this row belongs to. On delete: Cascade. |
+| Patient | TabletIntakeSubmission | 1 : 0..* | patientId | Patient the row belongs to. On delete: Cascade. |
+| User | TabletIntakeSubmission | 1 : 0..* | reviewedById | Staff member who reviewed it. On delete: SetNull. |
+| User | UserClinic | 1 : 0..* | userId | Staff account the row belongs to. On delete: Cascade. |
+| Clinic | UserClinic | 1 : 0..* | clinicId | Clinic the row belongs to. On delete: Cascade. |
+| User | ReportExport | 1 : 0..* | requestedById | Staff member who made the request. On delete: Restrict. |
+| Patient | PatientRightsRequest | 1 : 0..* | patientId | Patient the row belongs to. On delete: Restrict. |
+| Clinic | PatientRightsRequest | 1 : 0..* | clinicId | Clinic the row belongs to. On delete: Restrict. |
+| User | PatientRightsRequest | 1 : 0..* | recordedById | Staff member who recorded it. On delete: Restrict. |
+| User | PatientRightsRequest | 1 : 0..* | decidedById | The User this row belongs to. On delete: Restrict. |
+| Patient | MedicationReview | 1 : 0..* | patientId | Patient the row belongs to. On delete: Restrict. |
+| Clinic | MedicationReview | 1 : 0..* | clinicId | Clinic the row belongs to. On delete: Restrict. |
+| User | MedicationReview | 1 : 0..* | reviewedById | Staff member who reviewed it. On delete: Restrict. |
+| TabletIntakeSubmission | ReportedMedicineDecision | 1 : 0..* | submissionId | The TabletIntakeSubmission this row belongs to. On delete: Restrict. |
+| User | ReportedMedicineDecision | 1 : 0..* | decidedById | The User this row belongs to. On delete: Restrict. |
+| Medication | ReportedMedicineDecision | 1 : 0..1 | medicationId | Medication the row refers to. On delete: Restrict. |
+| User | MedicationReference | 1 : 0..* | approvedById | Doctor who approved it. On delete: Restrict. |
+| User | ClinicalLookup | 1 : 0..* | approvedById | Doctor who approved it. On delete: Restrict. |
+
 ## 1.4 Data Dictionary
 
-Generated from backend/prisma/schema.prisma at commit 9b9c251 by `node scripts/data-dictionary.mjs`. Do not hand-edit: run the script again. A Yes under Encrypted means the column holds ciphertext, written either by prisma-field-encryption or by the application before it reaches the database.
+Generated from backend/prisma/schema.prisma by `node scripts/data-dictionary.mjs`. Do not hand-edit: run the script again. Table and column names are the names the database actually uses: the Prisma schema declares no @@map, so every table is created with its model name, quoted and case-sensitive, for example "ExamFinding". A Yes under Encrypted means the column holds ciphertext, written either by prisma-field-encryption or by src/lib/fieldCrypto.ts before the value reaches the database. Encrypted columns cannot be searched, so each searchable field also has a keyed HMAC blind index, the *Idx columns.
 
 ### Patient
 
