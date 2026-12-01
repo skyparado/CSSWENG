@@ -5,7 +5,9 @@
 - **SDD 8.5** (Security and Access Control During Deployment) asks for "unique user accounts, strong passwords, and multi-factor authentication". It says nothing about recovering a lost authenticator.
 - **SDD 7.2** covers password reset by the Doctor, forced reset and lockout with Doctor unlock. It has no MFA reset.
 
-The reset below extends the Doctor's existing account-administration duties (SDD 7.1, 7.2) to the second factor. It needs the team's and the client's agreement before release.
+The reset below extends the Doctor's existing account-administration duties (SDD 7.1, 7.2) to the second factor.
+
+**Status: approved by the team for demo purposes only.** It exists so demo accounts can be handed to different people during the demonstration. It is not an approved requirement for the clinic's production use; that would need the client's agreement first.
 
 ## How sign-in works
 
