@@ -782,3 +782,6 @@ fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; }
 .kiosk-reminders { background: #fff8eb; border: 1px solid #f3d9a4; border-radius: 8px; padding: 10px 14px; }
 .kiosk-reminders ul { margin: 6px 0 0; padding-left: 20px; }
 .link-button { border: 0; background: none; padding: 0; color: var(--navy); text-decoration: underline; font-weight: 600; }
+.mfa-demo-reset { border: 1px dashed var(--amber); border-radius: 8px; padding: 10px 12px; margin: 10px 0 4px; }
+.mfa-demo-reset p { margin: 0 0 6px; }
+.mfa-demo-reset p:last-child { margin: 6px 0 0; }

@@ -20,7 +20,7 @@ export default function Login({ onLogin }: { onLogin: (u: User) => void }) {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [attemptsRemaining, setAttemptsRemaining] = useState<number | null>(null);
-  const [challenge, setChallenge] = useState<{ setupKey?: string } | null>(null);
+  const [challenge, setChallenge] = useState<{ setupKey?: string; canResetAuthenticator?: boolean } | null>(null);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -44,6 +44,22 @@ export default function Login({ onLogin }: { onLogin: (u: User) => void }) {
         setError(err instanceof Error ? err.message : 'Sign in failed. Try again.');
         setAttemptsRemaining(null);
       }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Demo only: swap "type your code" for "set up a new authenticator". */
+  async function resetAuthenticator() {
+    setError(null);
+    setAttemptsRemaining(null);
+    setBusy(true);
+    try {
+      const { setupKey } = await api.resetOwnAuthenticator();
+      setChallenge({ setupKey });
+      setCode('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not start a new authenticator. Sign in again.');
     } finally {
       setBusy(false);
     }
@@ -114,7 +130,20 @@ export default function Login({ onLogin }: { onLogin: (u: User) => void }) {
                 <p className="muted small">This key is shown only once. Do not photograph it or write it down where others can see it.</p>
               </div>
             ) : (
-              <p className="muted">Open the authenticator app on your phone and type the 6-digit code it shows for {username}. Lost your phone? Ask Dr. Pacio to reset your authenticator.</p>
+              <>
+                <p className="muted">Open the authenticator app on your phone and type the 6-digit code it shows for {username}.</p>
+                {challenge.canResetAuthenticator ? (
+                  <div className="mfa-demo-reset">
+                    <p className="small"><strong>Demo:</strong> new phone, or someone else using this account?</p>
+                    <button type="button" onClick={resetAuthenticator} disabled={busy}>
+                      Set up a new authenticator
+                    </button>
+                    <p className="muted small">The old authenticator keeps working until you enter a code from the new one.</p>
+                  </div>
+                ) : (
+                  <p className="muted small">Lost your phone? Ask Dr. Pacio to reset your authenticator.</p>
+                )}
+              </>
             )}
             <label htmlFor="mfa-code">Verification code</label>
             <input id="mfa-code" autoFocus inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6}

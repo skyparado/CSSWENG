@@ -99,6 +99,13 @@ const envSchema = z.object({
     .enum(['true', 'false'])
     .default('true')
     .transform((v) => v === 'true'),
+  // DEMO ONLY. Lets a staff member who knows their password replace their own
+  // authenticator from the sign-in page. That makes the password alone enough
+  // to take over an account, so it must stay off for a real clinic.
+  DEMO_SELF_AUTHENTICATOR_RESET: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
   BACKUP_CRON: z.string().default('0 2 * * *'),
   PURGE_CRON: z.string().default('30 3 * * *'),
   // SRS 4.2: backups are kept for at least thirty days, so a shorter value is refused.

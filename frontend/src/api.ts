@@ -405,7 +405,9 @@ const qs = (params: Record<string, string | number | undefined>) =>
 export const api = {
   me: () => call<{ user: User }>('GET', '/api/auth/me'),
   login: (username: string, password: string) =>
-    call<{ mfaRequired: true; setupKey?: string }>('POST', '/api/auth/login', { username, password }),
+    call<{ mfaRequired: true; setupKey?: string; canResetAuthenticator?: boolean }>('POST', '/api/auth/login', { username, password }),
+  /** Demo only: start enrolling a new authenticator in place of the current one. */
+  resetOwnAuthenticator: () => call<{ mfaRequired: true; setupKey: string }>('POST', '/api/auth/mfa/reset'),
   verifyMfa: (code: string) => call<{ user: User }>('POST', '/api/auth/mfa', { code }),
 
   /** Set your own password. Clears a pending forced reset. */

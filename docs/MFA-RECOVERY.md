@@ -38,6 +38,20 @@ Refused:
 
 API: `POST /api/users/:id/reset-authenticator` with `{ doctorPassword, password }`. Tests: `backend/src/users/mfaReset.test.ts`.
 
+## Set up a new authenticator from the sign-in page (demo only)
+
+Turned on only when `DEMO_SELF_AUTHENTICATOR_RESET=true` (set in `render.yaml` for the demo site; off by default everywhere else).
+
+1. Sign in with the username and password as usual.
+2. On the verification screen, click **Set up a new authenticator**.
+3. Add the setup key shown to the authenticator app on the new phone, and type its 6-digit code.
+
+Until that code is entered nothing changes, and the old authenticator keeps working. Once it is entered, the new authenticator replaces the old one, the old holder is signed out, and an `MFA_RESET` audit entry is written with `selfService: true, demoOnly: true`. This works for the doctor too, which covers the case below on the demo site.
+
+**Why it is demo only:** with it on, the password alone is enough to replace an account's authenticator, so MFA no longer protects against a stolen password. Remove the setting (or set it to `false`) for a real clinic.
+
+API: `POST /api/auth/mfa/reset`, only after a correct password. Tests: `backend/src/auth/demoSelfMfaReset.test.ts`.
+
 ## If the doctor loses her own authenticator
 
 Nobody is above the Doctor, so the app does not reset her authenticator. Options:

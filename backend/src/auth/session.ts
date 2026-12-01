@@ -82,6 +82,8 @@ declare module 'express-session' {
     pendingMfa?: {
       userId: string; role: AuthSession['role']; passwordBinding: string;
       expiresAt: number; enrollmentSecret?: string;
+      /** Demo self-reset: binding of the authenticator this enrollment replaces. */
+      replacesAuthenticator?: string;
     };
   }
 }

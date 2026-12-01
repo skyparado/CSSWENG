@@ -96,6 +96,14 @@ services:
       - key: DEMO_SEED
         value: 'true'
 
+      # DEMO ONLY: lets demo staff replace their own authenticator from the
+      # sign-in page after typing their password, so the demo accounts can be
+      # handed between people. The password alone is then enough to take over
+      # an account. Remove or set to "false" for a real clinic.
+      # See docs/MFA-RECOVERY.md.
+      - key: DEMO_SELF_AUTHENTICATOR_RESET
+        value: 'true'
+
   - type: keyvalue
     name: clinic-redis
     plan: free
