@@ -402,6 +402,15 @@ const qs = (params: Record<string, string | number | undefined>) =>
     Object.entries(params).filter(([, v]) => v !== undefined) as [string, string][],
   ).toString();
 
+/** One examination row as the Doctor maintains it. */
+export interface ExamFieldRow {
+  key: string;
+  label: string;
+  units: string[];
+  numeric: boolean;
+  allowsOU: boolean;
+}
+
 export const api = {
   me: () => call<{ user: User }>('GET', '/api/auth/me'),
   login: (username: string, password: string) =>
@@ -482,6 +491,26 @@ export const api = {
   runBackupNow: () => call<{ queued: boolean; jobId?: string }>('POST', '/api/maintenance/backup'),
   runReminderScanNow: () => call<{ queued: boolean; jobId?: string }>('POST', '/api/maintenance/reminder-scan'),
   runRetentionPurgeNow: () => call<{ queued: boolean; jobId?: string }>('POST', '/api/maintenance/purge'),
+  /** The examination field list in force, used to draw the S07 rows. */
+  examFields: () =>
+    call<{ version: number; published: boolean; rows: ExamFieldRow[] }>(
+      'GET',
+      '/api/clinical-lookups/exam-fields',
+    ),
+
+  /** Doctor only: publish an edited list as the next version. */
+  publishExamFields: (rows: ExamFieldRow[]) =>
+    call<{ version: number; published: boolean; rows: ExamFieldRow[] }>(
+      'POST',
+      '/api/clinical-lookups/exam-fields',
+      { rows },
+    ),
+
+  examFieldHistory: () =>
+    call<{
+      items: Array<{ version: number; approvedAt: string; approvedBy: { id: string; fullName: string } | null }>;
+    }>('GET', '/api/clinical-lookups/exam-fields/history'),
+
   backupHistory: () =>
     call<{
       items: Array<{ id: string; action: string; resourceId: string | null; metadata: Record<string, unknown> | null; createdAt: string }>;

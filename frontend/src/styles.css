@@ -791,3 +791,10 @@ fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; }
 .mfa-demo-reset { border: 1px dashed var(--amber); border-radius: 8px; padding: 10px 12px; margin: 10px 0 4px; }
 .mfa-demo-reset p { margin: 0 0 6px; }
 .mfa-demo-reset p:last-child { margin: 6px 0 0; }
+
+/* Examination list maintenance (S07 lookup lists) */
+.lookup-table td { vertical-align: top; }
+.lookup-table td input[type='text'],
+.lookup-table td input:not([type]) { width: 100%; min-width: 140px; }
+.lookup-table .nowrap { white-space: nowrap; }
+.lookup-table td p.small { margin: 2px 0 0; }

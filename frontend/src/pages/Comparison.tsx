@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { EXAM_FIELDS, LAB_TESTS, type ComparisonCell, type ComparisonRow } from '@clinic/schemas';
+import { api } from '../api';
+import { LAB_TESTS, type ComparisonCell, type ComparisonRow } from '@clinic/schemas';
 import { clinicalApi, formatDate, fullName } from '../clinicalApi';
 import { go, useLoad, useSession } from '../session';
 import { AllergyBanner, Crumbs, PatientHeader } from './PatientParts';
@@ -36,6 +37,9 @@ function Cell({ cell }: { cell: ComparisonCell | null }) {
 
 /** S08 Laboratory and Examination Comparison (Doctor only). */
 export default function Comparison({ patientId, currentEncounterId }: { patientId: string; currentEncounterId?: string }) {
+  // The examination rows the Doctor has published, so a row she added is
+  // selectable here and not only on the note.
+  const examFields = useLoad(() => api.examFields(), []);
   const { user, clinic } = useSession();
   const [show, setShow] = useState<Show>('both');
   const [fields, setFields] = useState<string[]>(DEFAULT_FIELDS);
@@ -110,11 +114,14 @@ export default function Comparison({ patientId, currentEncounterId }: { patientI
         <fieldset disabled={show === 'lab'}>
           <legend>Fields</legend>
           <div className="row">
-            {Object.entries(EXAM_FIELDS).map(([key, def]) => (
-              <button key={key} type="button" className="chip-toggle" aria-pressed={fields.includes(key)} onClick={() => toggleField(key)}>
-                {def.label}
-              </button>
-            ))}
+            {(examFields.data?.rows ?? []).map((def) => {
+              const key = def.key;
+              return (
+                <button key={key} type="button" className="chip-toggle" aria-pressed={fields.includes(key)} onClick={() => toggleField(key)}>
+                  {def.label}
+                </button>
+              );
+            })}
           </div>
         </fieldset>
         <div>

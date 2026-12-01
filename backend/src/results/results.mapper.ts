@@ -1,5 +1,5 @@
 import type { ExamFinding, LabResult } from "@prisma/client";
-import { evaluateRange, examFieldDef } from "@clinic/schemas";
+import { evaluateRange, examFieldDef, type ExamFieldList } from "@clinic/schemas";
 import { decrypt } from "../lib/fieldCrypto.js";
 
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
@@ -9,7 +9,16 @@ export function supersededIds<T extends { id: string }>(rows: T[], amendsKey: (r
   return new Set(rows.map(amendsKey).filter((id): id is string => id !== null));
 }
 
-export function toFinding(f: ExamFinding, superseded = false) {
+/**
+ * A readable name for a field that is not in the list any more, so a finding
+ * recorded under an older version still reads as words rather than a key.
+ */
+function prettyFieldName(key: string): string {
+  const words = key.toLowerCase().replace(/_/g, " ").trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+export function toFinding(f: ExamFinding, superseded = false, fields?: ExamFieldList) {
   return {
     id: f.id,
     patientId: f.patientId,
@@ -17,7 +26,7 @@ export function toFinding(f: ExamFinding, superseded = false) {
     clinicId: f.clinicId,
     eye: f.eye,
     fieldName: f.fieldName,
-    label: examFieldDef(f.fieldName)?.label ?? f.fieldName,
+    label: examFieldDef(f.fieldName, fields)?.label ?? prettyFieldName(f.fieldName),
     valueText: decrypt(f.valueText),
     unit: f.unit,
     method: f.method,

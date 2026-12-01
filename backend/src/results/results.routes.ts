@@ -4,12 +4,13 @@ import {
   AmendLabResultSchema,
   ComparisonQuerySchema,
   CreateLabResultSchema,
-  ExamFindingSchema,
+  examFindingSchemaFor,
   LabResultListQuerySchema,
 } from "@clinic/schemas";
 import { getActor } from "../patients/patient.routes.js";
 import { clinicalErrorHandler } from "../encounters/encounter.routes.js";
 import { addFinding, amendFinding, deleteFinding, listFindings, replaceFinding } from "./examFinding.service.js";
+import { activeExamFields } from "../clinicalLookups/lookup.service.js";
 import { amendLabResult, createLabResult, listLabResults } from "./labResult.service.js";
 import { buildComparison } from "./comparison.service.js";
 
@@ -26,7 +27,9 @@ const wrap = (fn: Handler) => (req: Request, res: Response, next: NextFunction) 
  *   DELETE /:findingId               remove while OPEN
  *   POST   /:findingId/amendments    correction after signing; body { valueText, unit, method?, amendmentReason }
  */
-export function createFindingRouter(db: Pick<typeof import("../prisma.js").prisma, "encounter" | "examFinding">): Router {
+export function createFindingRouter(
+  db: Pick<typeof import("../prisma.js").prisma, "encounter" | "examFinding" | "clinicalLookup">,
+): Router {
   const router = Router({ mergeParams: true });
   const encounterId = (req: Request) => (req.params as Record<string, string>).encounterId!;
 
@@ -41,7 +44,8 @@ export function createFindingRouter(db: Pick<typeof import("../prisma.js").prism
     "/",
     wrap(async (req, res) => {
       const actor = getActor(req);
-      const input = ExamFindingSchema.parse(req.body);
+      const { fields } = await activeExamFields(db);
+      const input = examFindingSchemaFor(fields).parse(req.body);
       res.status(201).json(await addFinding(db, encounterId(req), input, actor));
     }),
   );
@@ -50,7 +54,8 @@ export function createFindingRouter(db: Pick<typeof import("../prisma.js").prism
     "/:findingId",
     wrap(async (req, res) => {
       const actor = getActor(req);
-      const input = ExamFindingSchema.parse(req.body);
+      const { fields } = await activeExamFields(db);
+      const input = examFindingSchemaFor(fields).parse(req.body);
       res.json(await replaceFinding(db, encounterId(req), req.params.findingId!, input, actor));
     }),
   );
@@ -127,7 +132,7 @@ export function createLabResultRouter(db: Pick<typeof import("../prisma.js").pri
  * into a Recharts <LineChart> (see ComparisonChartSchema).
  */
 export function createComparisonRouter(
-  db: Pick<typeof import("../prisma.js").prisma, "patient" | "encounter" | "examFinding" | "labResult">,
+  db: Pick<typeof import("../prisma.js").prisma, "patient" | "encounter" | "examFinding" | "labResult" | "clinicalLookup">,
 ): Router {
   const router = Router();
 
