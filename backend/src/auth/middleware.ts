@@ -47,6 +47,10 @@ function logRefusal(
  *   - /health            liveness probe, no data in the response
  *   - /api/auth/login    the only way to get a session in the first place
  *   - /api/auth/logout   idempotent, and must still work on a dead session
+ *   - /api/auth/mfa, /api/auth/mfa/reset
+ *                        second sign-in step; each needs the pending sign-in a
+ *                        correct password created, and /mfa/reset is off
+ *                        unless DEMO_SELF_AUTHENTICATOR_RESET (demo only)
  *   - /api/webhooks/     provider callbacks (the SMS provider has no account
  *                        here); these authenticate the caller by request
  *                        signature or shared secret inside the router
@@ -54,7 +58,7 @@ function logRefusal(
  *                        the supervised clinic tablet, which holds a one-shot
  *                        session token in the URL and no credentials
  */
-const PUBLIC_EXACT = new Set(['/health', '/api/auth/login', '/api/auth/mfa', '/api/auth/logout']);
+const PUBLIC_EXACT = new Set(['/health', '/api/auth/login', '/api/auth/mfa', '/api/auth/mfa/reset', '/api/auth/logout']);
 const PUBLIC_PREFIXES = ['/api/webhooks/', '/api/tablet-intake/tablet/'];
 
 /** True when the path is one of the few that may be reached anonymously. */
