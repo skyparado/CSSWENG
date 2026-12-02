@@ -33,6 +33,12 @@ A password must be at least twelve characters and contain a letter, a number and
 
 After thirty minutes without activity you are signed out and must sign in again. This protects the chart if you walk away from the desk.
 
+### 1.5 My Account and changing your password
+
+Click your name at the top right, or **My Account** in the menu. The page shows your name, username, email, role and clinics.
+
+To change your password at any time, fill in **Change password**: your current password, then the new one twice, and click **Change password**. The rules in 1.3 apply. You stay signed in on that screen, and any other computer or tablet signed in to your account is signed out. Change it straight away if you think someone else has seen it.
+
 ## 2. Finding a patient
 
 **Patients** in the menu lists the patients of your active clinic. Search by name, patient number or mobile number.
