@@ -102,6 +102,12 @@ const envSchema = z.object({
   // DEMO ONLY. Lets a staff member who knows their password replace their own
   // authenticator from the sign-in page. That makes the password alone enough
   // to take over an account, so it must stay off for a real clinic.
+  // How many reverse proxies sit in front of the app (Render adds its own and
+  // Cloudflare). Decides which X-Forwarded-For entry is the visitor, so the
+  // sign-in rate limit counts visitors rather than proxies. Too high lets a
+  // client spoof its address; too low lumps visitors together. Find the right
+  // value with GET /api/maintenance/client-ip (docs/DEPLOYMENT.md).
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(1),
   DEMO_SELF_AUTHENTICATOR_RESET: z
     .enum(['true', 'false'])
     .default('false')

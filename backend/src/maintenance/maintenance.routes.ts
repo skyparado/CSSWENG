@@ -69,6 +69,25 @@ maintenanceRouter.post(
   }),
 );
 
+/**
+ * GET /api/maintenance/client-ip — Doctor only. Shows which address the server
+ * treats as the visitor (what the sign-in rate limit counts) and, for every
+ * address in the forwarding chain, the TRUST_PROXY_HOPS value that would pick
+ * it. Open it from the clinic, find your own public address in `chain`, and
+ * set TRUST_PROXY_HOPS to the number next to it. Changes nothing.
+ */
+maintenanceRouter.get(
+  '/client-ip',
+  (req, res) => {
+    const chain = (req.get('x-forwarded-for') ?? '').split(',').map(s => s.trim()).filter(Boolean);
+    res.json({
+      seenAs: req.ip ?? null,
+      trustProxyHops: env.TRUST_PROXY_HOPS,
+      chain: chain.map((address, i) => ({ address, trustProxyHops: chain.length - i })),
+    });
+  },
+);
+
 /** GET /api/maintenance/backups — the latest backup and purge outcomes, from the audit trail. */
 maintenanceRouter.get(
   '/backups',

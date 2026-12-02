@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useState, type ReactNode } from 'react';
-import { api, type Clinic, type User } from './api';
+import { api, ApiError, type Clinic, type User } from './api';
 import { SessionContext, go, useRoute, useSession, type Session } from './session';
 import ClinicSelect from './pages/ClinicSelect';
 import Dashboard from './pages/Dashboard';
@@ -103,7 +103,14 @@ export default function App() {
       // A staff browser can be handed over too. End its server session before showing the form.
       api.logout().then(() => { if (active) setReadyToken(tabletToken); }, () => { if (active) setHandoffError(true); });
     } else if (!intakeOnly) {
-      api.me().then(r => { if (active) setUser(r.user); }, () => { if (active) setUser(null); });
+      api.me().then(r => { if (active) setUser(r.user); }, (err: unknown) => {
+        // The server says there is no session (expired, revoked, signed out
+        // elsewhere). Recent patients and document drafts belong to that
+        // session and must not be shown to whoever signs in next on this PC.
+        // A network failure is not a sign-out, so it keeps them.
+        if (err instanceof ApiError) sessionStorage.clear();
+        if (active) setUser(null);
+      });
     }
     return () => { active = false; };
   }, [tabletToken]);

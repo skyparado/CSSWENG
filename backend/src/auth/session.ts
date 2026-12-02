@@ -78,7 +78,9 @@ export function sessionCookieOptions() {
 // Augment express-session's SessionData so req.session.user is typed.
 declare module 'express-session' {
   interface SessionData {
-    user?: AuthSession & { mfaVerified?: boolean; mfaBinding?: string };
+    user?: AuthSession & { mfaVerified?: boolean; mfaBinding?: string;
+      /** Ties the session to the password it signed in with, so a password change ends other sessions. */
+      passwordBinding?: string };
     pendingMfa?: {
       userId: string; role: AuthSession['role']; passwordBinding: string;
       expiresAt: number; enrollmentSecret?: string;

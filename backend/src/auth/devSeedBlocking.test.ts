@@ -29,7 +29,7 @@ vi.mock('../prisma.js', () => ({
 }));
 
 const { refreshSessionUser } = await import('./sessionRefresh.js');
-const { bindAuthenticator } = await import('./totp.js');
+const { bindAuthenticator, bindPassword } = await import('./totp.js');
 const { isDevSeedIdentity } = await import('./devSeedIdentities.js');
 const { isDevelopmentAccount } = await import('./auth.service.js');
 
@@ -37,10 +37,12 @@ type Row = {
   id: string; email: string; username: string; status: string; role: string; mustResetPassword: boolean;
   /** Encrypted authenticator key. The middleware ties the session to it. */
   mfaSecretEnc: string | null;
+  /** The session is also tied to the password hash it signed in with. */
+  passwordHash: string;
 };
 const row = (over: Partial<Row> = {}): Row => ({
   id: 'u1', email: 'ana@clinic.ph', username: 'ana', status: 'ACTIVE', role: 'DOCTOR', mustResetPassword: false,
-  mfaSecretEnc: 'enc-ana', ...over,
+  mfaSecretEnc: 'enc-ana', passwordHash: 'hash-ana', ...over,
 });
 
 async function request(user: Row | null, path = '/api/patients', session: Record<string, unknown> = {}) {
@@ -88,7 +90,7 @@ describe('refreshSessionUser: development seed accounts in production', () => {
       where: { id: 'u1' },
       select: {
         id: true, email: true, username: true, status: true, role: true, mustResetPassword: true,
-        mfaSecretEnc: true,
+        mfaSecretEnc: true, passwordHash: true,
       },
     });
   });
@@ -152,6 +154,20 @@ describe('refreshSessionUser: development seed accounts in production', () => {
     });
     expect(rotated.error?.status).toBe(401);
     expect(rotated.destroyed).toBe(true);
+  });
+
+  it('ends the session when the password changed since it signed in (own change or doctor reset)', async () => {
+    const current = await request(row(), '/api/patients', { passwordBinding: bindPassword('hash-ana') });
+    expect(current.error).toBeUndefined();
+    expect(current.destroyed).toBe(false);
+
+    const changed = await request(row({ passwordHash: 'hash-new' }), '/api/patients', { passwordBinding: bindPassword('hash-ana') });
+    expect(changed.error?.status).toBe(401);
+    expect(changed.destroyed).toBe(true);
+
+    // Sessions from before the binding existed carry none; they still end on the idle timeout.
+    const legacy = await request(row({ passwordHash: 'hash-new' }));
+    expect(legacy.error).toBeUndefined();
   });
 
   it('stays cheap: 50,000 checks well under a second (a regression guard, not the measurement)', () => {

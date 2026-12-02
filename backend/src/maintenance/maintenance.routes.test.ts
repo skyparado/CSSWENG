@@ -102,3 +102,29 @@ describe('GET /api/maintenance/backups', () => {
     expect(db.auditLog.findMany.mock.calls[0][0].where.action.in).toContain('RETENTION_PURGE_COMPLETED');
   });
 });
+
+describe('GET /api/maintenance/client-ip', () => {
+  it('is Doctor only', async () => {
+    expect((await request(asSecretary).get('/api/maintenance/client-ip')).status).toBe(403);
+  });
+
+  it('names the TRUST_PROXY_HOPS value that picks each forwarded address, matching Express', async () => {
+    const chain = '203.0.113.9, 198.51.100.1, 10.0.0.7';
+    const res = await request(asDoctor).get('/api/maintenance/client-ip').set('X-Forwarded-For', chain);
+    expect(res.status).toBe(200);
+    expect(res.body.chain).toEqual([
+      { address: '203.0.113.9', trustProxyHops: 3 },
+      { address: '198.51.100.1', trustProxyHops: 2 },
+      { address: '10.0.0.7', trustProxyHops: 1 },
+    ]);
+
+    // Express with that many hops trusted really does report that address.
+    const express = (await import('express')).default;
+    for (const { address, trustProxyHops } of res.body.chain as Array<{ address: string; trustProxyHops: number }>) {
+      const probe = express();
+      probe.set('trust proxy', trustProxyHops);
+      probe.get('/', (req, r) => { r.send(req.ip); });
+      expect((await request(probe).get('/').set('X-Forwarded-For', chain)).text).toBe(address);
+    }
+  });
+});
