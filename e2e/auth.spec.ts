@@ -158,6 +158,64 @@ test.describe('S01 sign-in', () => {
   });
 });
 
+test.describe('My Account', () => {
+  test('changes your own password and signs out your other sessions', async ({ page, browser }) => {
+    // Throwaway account, so the seeded passwords never change. A Doctor, for
+    // the same clinic-assignment reason as the lockout spec above.
+    await signIn(page, 'DOCTOR');
+    const username = `e2e-account-${Date.now()}`;
+    const fullName = 'E2E Account Owner';
+    const temporary = 'Driftwood-Ember-31';
+    const chosen = 'Tambourine-Kelp-42';
+    const next = 'Lantern-Quill-63';
+    const created = await page.request.post('/api/users', {
+      data: { username, email: `${username}@pacio.clinic.local`, fullName, password: temporary, role: 'DOCTOR' },
+    });
+    expect(created.ok()).toBeTruthy();
+    const target = await created.json();
+
+    const other = await browser.newContext();
+    try {
+      // Here: first sign-in sets a password of the person's own choosing.
+      await resetToLogin(page);
+      await fillLogin(page, username, temporary);
+      await page.getByRole('button', { name: 'Sign in' }).click();
+      await verifyCode(page, username);
+      await setOwnPassword(page, temporary, chosen);
+      await page.getByRole('radio', { name: /UERM/ }).click();
+      await page.getByRole('button', { name: 'Continue to Dashboard' }).click();
+
+      // Elsewhere: the same account signed in on a second browser.
+      const elsewhere = await other.newPage();
+      await elsewhere.goto('/');
+      await fillLogin(elsewhere, username, chosen);
+      await elsewhere.getByRole('button', { name: 'Sign in' }).click();
+      await verifyCode(elsewhere, username);
+      await expect(elsewhere.getByRole('heading', { name: 'Select Active Clinic' })).toBeVisible();
+
+      // The name in the top bar opens My Account.
+      await page.getByRole('link', { name: fullName }).click();
+      await expect(page.getByRole('heading', { name: 'My Account' })).toBeVisible();
+      await expect(page.getByText(username, { exact: true })).toBeVisible();
+
+      await page.getByLabel('Current password').fill(chosen);
+      await page.getByLabel('New password', { exact: true }).fill(next);
+      await page.getByLabel('Confirm new password').fill(next);
+      await page.getByRole('button', { name: 'Change password' }).click();
+      await expect(page.getByRole('status')).toContainText('Password changed');
+
+      // This session carries on; the other one is signed out.
+      expect((await page.request.get('/api/auth/me')).ok()).toBeTruthy();
+      expect((await elsewhere.request.get('/api/auth/me')).status()).toBe(401);
+    } finally {
+      await other.close();
+      await resetToLogin(page);
+      await signIn(page, 'DOCTOR');
+      await page.request.post(`/api/users/${target.id}/revoke`).catch(() => undefined);
+    }
+  });
+});
+
 test.describe('role restrictions', () => {
   test('hides the doctor-only screens from the secretary', async ({ page }) => {
     await signIn(page, 'SECRETARY');

@@ -27,6 +27,12 @@ Five wrong passwords or codes lock the account. Ask the Doctor to unlock it in U
 
 After thirty minutes without activity you are signed out. Sign in again. This matters at a front desk where the screen can be seen by whoever is standing there.
 
+### 1.4 My Account and changing your password
+
+Click your name at the top right, or **My Account** in the menu. The page shows your name, username, email, role and the clinics you are assigned to. Ask the Doctor to change any of those.
+
+To change your password at any time, fill in **Change password**: your current password, then the new one twice, and click **Change password**. It must be at least twelve characters with a letter, a number and a symbol, must not contain your name or username, and must not be one of your last five passwords. You stay signed in on that screen, and any other computer signed in to your account is signed out. Change it straight away if you think someone at the front desk has seen it.
+
 ## 2. Choosing your clinic
 
 After signing in, choose the clinic you are working at today. You can only choose clinics the Doctor has assigned to you.

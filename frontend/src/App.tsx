@@ -18,6 +18,7 @@ import Comparison from './pages/Comparison';
 import ExamFieldMaintenance from './pages/ExamFieldMaintenance';
 import Login from './pages/Login';
 import ChangePassword from './pages/ChangePassword';
+import MyAccount from './pages/MyAccount';
 import Users from './pages/Users';
 import AuditLog from './pages/AuditLog';
 import Intake from './pages/Intake';
@@ -71,6 +72,7 @@ const MENU: Array<{ label: string; path: string; doctorOnly?: boolean }> = [
   { label: 'User Accounts', path: '/users', doctorOnly: true },
   { label: 'Examination List', path: '/exam-list', doctorOnly: true },
   { label: 'Audit Log', path: '/audit', doctorOnly: true },
+  { label: 'My Account', path: '/account' },
 ];
 
 export default function App() {
@@ -246,6 +248,7 @@ function Routes() {
     page = doctor ? <ClinicalImagesLanding /> : <p>Only the Doctor can view clinical images.</p>;
   else if (route === '/intake') page = <Intake />;
   else if (route === '/rights-requests') page = <RightsRequests />;
+  else if (route === '/account') page = <MyAccount />;
   else if (route === '/users')
     page = doctor ? <Users /> : <p>Only the Doctor can manage staff accounts.</p>;
   else if (route === '/audit')
@@ -305,7 +308,9 @@ function Layout({ route, children }: { route: string; children: ReactNode }) {
               </option>
             ))}
           </select>
-          <span>{user.fullName}</span>
+          <a href="#/account" className="topbar-user" title="My Account" aria-current={route === '/account' ? 'page' : undefined}>
+            {user.fullName}
+          </a>
           <button className="primary" onClick={() => void logout()}>
             Log Out
           </button>
