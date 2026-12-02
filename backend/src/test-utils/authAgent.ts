@@ -10,10 +10,14 @@ export async function signInStaff(agent: ReturnType<typeof request.agent>, usern
   const challenge = await agent.post('/api/auth/login').send({ username, password }).expect(202);
   const user = await prisma.user.findUniqueOrThrow({ where: { username } });
   const key = challenge.body.setupKey ?? decrypt(user.mfaSecretEnc!);
-  // Start at the current 30-second step, not the previous one: the server
-  // accepts one step either side, so a code from the previous step was refused
-  // whenever a step boundary passed before it was checked (a random 401).
-  const step = Math.max(Math.floor(Date.now() / 30000), (user.mfaLastStep ?? 0) + 1);
+  // Start at the previous 30-second step, so three quick sign-ins of one
+  // account (previous, current, next) never wait. The server accepts one step
+  // either side, so a previous-step code stops working the moment a new step
+  // begins. In the last 3 seconds of a step, wait for the next one to start
+  // (at most 3 s), or a boundary passing before the check gives a random 401.
+  const left = 30000 - (Date.now() % 30000);
+  if (left < 3000) await new Promise(r => setTimeout(r, left + 50));
+  const step = Math.max(Math.floor(Date.now() / 30000) - 1, (user.mfaLastStep ?? 0) + 1);
   if (step > Math.floor(Date.now() / 30000) + 1) await new Promise(r => setTimeout(r, (step - 1) * 30000 - Date.now() + 50));
   return agent.post('/api/auth/mfa').send({ code: authenticatorCode(key, step) }).expect(200);
 }
