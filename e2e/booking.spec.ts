@@ -105,4 +105,31 @@ test.describe('S13 appointment booking', () => {
     await docSelected.getByRole('button', { name: 'Confirm Cancellation' }).click();
     await expect(docSelected).toContainText('cancelled');
   });
+
+  test('D-13: Happy Eyes refuses walk-ins; the Doctor accepts one only with a reason, kept in the history', async ({ page }) => {
+    await signIn(page, 'DOCTOR', 'Happy Eyes');
+    await page.goto('/#/appointments');
+    await expect(page.getByText(/Appointment only: walk-ins are refused/)).toBeVisible();
+    await page.getByRole('button', { name: '+ Walk-in' }).click();
+    const walkIn = page.getByRole('form', { name: 'Walk-in' });
+    await walkIn.getByLabel('Patient').fill('Juan');
+    await page.getByRole('option', { name: 'Juan Dela Cruz' }).click();
+    await walkIn.getByRole('button', { name: 'Book Walk-in Now' }).click();
+
+    await expect(walkIn.getByRole('alert')).toContainText('appointment only');
+    await expect(walkIn.getByLabel('Nearest free times')).toBeVisible();
+    const accept = walkIn.getByRole('button', { name: 'Accept Walk-in' });
+    await expect(accept).toBeDisabled();
+    await walkIn.getByLabel('Reason to accept this walk-in').fill('Post-operative check, cannot wait');
+    await accept.click();
+
+    const selected = page.getByRole('region', { name: 'Selected appointment' });
+    await expect(selected).toContainText('walk-in: approved');
+    await expect(selected.getByRole('list', { name: 'Appointment history' })).toContainText('Post-operative check, cannot wait');
+
+    await selected.getByRole('button', { name: 'Cancel Appointment' }).click();
+    await selected.getByLabel('Reason for cancelling').fill('e2e cleanup');
+    await selected.getByRole('button', { name: 'Confirm Cancellation' }).click();
+    await expect(selected).toContainText('cancelled');
+  });
 });

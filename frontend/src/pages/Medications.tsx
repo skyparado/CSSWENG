@@ -104,9 +104,15 @@ export default function Medications({ patientId }: { patientId: string }) {
             </span>
           </div>
         </div>
-        <button className="primary" onClick={() => setEditing('new')}>
-          + Add Medication
-        </button>
+        <div className="row">
+          {/* Opens the PDF to print; the server audits each print (D-10). */}
+          <button onClick={() => window.open(`/api/medications/card?patientId=${encodeURIComponent(patientId)}`, '_blank', 'noopener')}>
+            Print medication card
+          </button>
+          <button className="primary" onClick={() => setEditing('new')}>
+            + Add Medication
+          </button>
+        </div>
       </section>
 
       {allergies.data.items.length > 0 && (

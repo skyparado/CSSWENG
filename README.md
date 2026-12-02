@@ -112,7 +112,7 @@ and a top bar to switch the active clinic.
 | ------ | ----- | ----- |
 | S02 Clinic Selection | shown until a clinic is chosen | Only clinics the user may work in; highlights clinics open today |
 | S03 Dashboard | `#/dashboard` | Today's appointments, due/overdue follow-ups, document counts by role, patient search with recent patients |
-| S13 Appointment Calendar | `#/appointments` | Week/day view, Doctor's hours at other clinics, 30-minute slots inside hours, walk-ins with Doctor approval, reschedule, cancel with reason, history, nearest free times |
+| S13 Appointment Calendar | `#/appointments` | Week/day view, Doctor's hours at other clinics, 30-minute slots inside hours, walk-ins with Doctor approval (refused at an appointment-only clinic such as Happy Eyes unless the Doctor accepts one with a reason), reschedule, cancel with reason, history, nearest free times |
 | S14 Prescription / Medical Certificate | `#/documents/new` | Doctor only; live PDF preview, signature upload, password to sign, duplicate-medicine/allergy alerts to acknowledge, auto-saved drafts, versions |
 | S15 Document Requests and Sending | `#/documents` | Log requests, Doctor queue, email a password-protected PDF or print, delivery history, paging |
 
@@ -120,7 +120,7 @@ and a top bar to switch the active clinic.
 
 | Screen | Route | Notes |
 | ------ | ----- | ----- |
-| S10 Medications and Allergies | `#/patients/<patientId>/medications` (Doctor only; also `#/medications` to pick a patient) | Allergy banner, status chips, add/update with allergy and duplicate alerts to acknowledge (optional reason), dated history |
+| S10 Medications and Allergies | `#/patients/<patientId>/medications` (Doctor only; also `#/medications` to pick a patient) | Allergy banner, status chips, add/update with allergy and duplicate alerts to acknowledge (optional reason), dated history, printable medication card (PDF) |
 | S11 Follow-Ups and Procedures | `#/follow-ups` | Status chips with counts (Overdue / Due / Booked / Done / Closed), filters, Log Call, Book, mark complete, record declined, send reminder |
 | S12 Outreach Log | `#/follow-ups/<followUpId>/outreach` | Log calls, send SMS/email reminders, reminder consent, failed attempts, attempt history with delivery status |
 | S17 Reports | `#/reports` | Five reports (Doctor) / patient volume for the active clinic (Secretary), Recharts chart, PDF and CSV export |

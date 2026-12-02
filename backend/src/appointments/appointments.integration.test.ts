@@ -159,3 +159,58 @@ describe('clinics + appointments (DB)', () => {
     expect(list.body.items.map((c: { id: string }) => c.id)).not.toContain(clinicId);
   });
 });
+
+describe('appointment-only clinic (SDD 5.1, scripts D-13 and S-09)', () => {
+  let happyId = '';
+  let secretary: Awaited<ReturnType<typeof loginAgent>> | undefined;
+
+  beforeAll(async () => {
+    const clinic = await prisma.clinic.create({
+      data: {
+        name: 'Integration Happy Eyes',
+        appointmentOnly: true,
+        schedules: { create: [{ dayOfWeek: 5, openTime: '13:00', closeTime: '16:00' }] },
+      },
+    });
+    happyId = clinic.id;
+    secretary = await loginAgent(app, 'SECRETARY', happyId);
+  });
+
+  afterAll(async () => {
+    if (happyId) {
+      await prisma.appointmentEvent.deleteMany({ where: { appointment: { clinicId: happyId } } });
+      await prisma.appointment.deleteMany({ where: { clinicId: happyId } });
+    }
+    if (secretary) await secretary.cleanup();
+    if (happyId) await prisma.clinic.delete({ where: { id: happyId } }).catch(() => undefined);
+  });
+
+  it('refuses the Secretary a walk-in, says only the Doctor can accept one, and offers free times', async () => {
+    const res = await secretary!.agent.post('/api/appointments/walk-in').send({ clinicId: happyId, patientId });
+    expect(res.status).toBe(409);
+    expect(res.body.message ?? res.body.error).toMatch(/Only the Doctor can accept a walk-in/);
+    expect(res.body.details.appointmentOnly).toBe(true);
+    expect(res.body.details.suggestions.length).toBeGreaterThan(0);
+    // An override reason from the Secretary changes nothing.
+    const again = await secretary!.agent
+      .post('/api/appointments/walk-in')
+      .send({ clinicId: happyId, patientId, overrideReason: 'Patient insists' });
+    expect(again.status).toBe(409);
+  });
+
+  it('asks the Doctor for a reason, then accepts the walk-in and keeps the reason in the history', async () => {
+    const refused = await agent.post('/api/appointments/walk-in').send({ clinicId: happyId, patientId });
+    expect(refused.status).toBe(409);
+    expect(refused.body.details.appointmentOnly).toBe(true);
+
+    const res = await agent
+      .post('/api/appointments/walk-in')
+      .send({ clinicId: happyId, patientId, overrideReason: 'Post-operative check, cannot wait' });
+    expect(res.status).toBe(201);
+    expect(res.body.walkInApprovedAt).not.toBeNull();
+
+    const history = await agent.get(`/api/appointments/${res.body.id}/history`);
+    const reasons = (history.body.items ?? history.body).map((e: { reason: string | null }) => e.reason).join(' ');
+    expect(reasons).toContain('Post-operative check, cannot wait');
+  });
+});

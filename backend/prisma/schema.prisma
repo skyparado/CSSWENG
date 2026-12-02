@@ -433,6 +433,8 @@ model Clinic {
   email     String?
   timezone  String   @default("Asia/Manila")
   isActive  Boolean  @default(true)
+  /// Walk-ins are refused here; only the Doctor can accept one, with a reason (SDD 5.1).
+  appointmentOnly Boolean @default(false)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

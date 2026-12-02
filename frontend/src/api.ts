@@ -19,6 +19,8 @@ export interface Clinic {
   email?: string | null;
   timezone: string;
   isActive: boolean;
+  /** Walk-ins are refused unless the Doctor accepts one with a reason. */
+  appointmentOnly?: boolean;
   schedules: ScheduleWindow[];
 }
 
@@ -302,7 +304,7 @@ export interface ReportExportView {
 export class ApiError extends Error {
   constructor(
     message: string,
-    public details?: { suggestions?: string[]; alerts?: SafetyAlert[] } | null,
+    public details?: { suggestions?: string[]; alerts?: SafetyAlert[]; appointmentOnly?: boolean } | null,
     /**
      * How many sign-in attempts are left before the account locks. Only set
      * on a 401 from /api/auth/login, and only when the server recognised the
@@ -511,7 +513,7 @@ export const api = {
     reason?: string;
     visitType?: string;
   }) => call<Appointment>('POST', '/api/appointments', body),
-  walkIn: (body: { clinicId: string; patientId: string; reason?: string }) =>
+  walkIn: (body: { clinicId: string; patientId: string; reason?: string; overrideReason?: string }) =>
     call<Appointment>('POST', '/api/appointments/walk-in', body),
   approveWalkIn: (id: string) => call<Appointment>('POST', `/api/appointments/${id}/approve-walk-in`),
   reschedule: (id: string, startsAt: string, endsAt: string) =>

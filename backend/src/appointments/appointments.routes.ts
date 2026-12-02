@@ -29,6 +29,27 @@ appointmentsRouter.use(requireAuth);
 const LIVE: Prisma.AppointmentWhereInput = { status: { notIn: ['CANCELLED', 'NO_SHOW'] } };
 const WALK_IN_MS = 30 * 60_000;
 
+/** The nearest free bookable times at this clinic, as ISO strings. */
+async function freeTimesNear(
+  clinic: { schedules: Parameters<typeof nearestFreeTimes>[2]; timezone: string },
+  startsAt: Date,
+  duration: number,
+  excludeId?: string,
+): Promise<string[]> {
+  const horizon = new Date(startsAt.getTime() + 15 * 86_400_000);
+  const busy = await prisma.appointment.findMany({
+    where: { ...LIVE, id: excludeId ? { not: excludeId } : undefined, startsAt: { lt: horizon }, endsAt: { gt: startsAt } },
+    select: { startsAt: true, endsAt: true },
+  });
+  return nearestFreeTimes(
+    new Date(Math.max(startsAt.getTime(), Date.now())),
+    duration,
+    clinic.schedules,
+    clinic.timezone,
+    busy.map((b): [number, number] => [b.startsAt.getTime(), b.endsAt.getTime()]),
+  ).map((d) => d.toISOString());
+}
+
 /**
  * Refuse a window that is outside the clinic's hours or overlaps another live
  * booking. There is one Doctor, so bookings at *any* clinic count. The error
@@ -57,20 +78,7 @@ async function assertBookable(
   });
   if (hours.ok && !overlap) return;
 
-  const duration = endsAt.getTime() - startsAt.getTime();
-  const horizon = new Date(startsAt.getTime() + 15 * 86_400_000);
-  const busy = await prisma.appointment.findMany({
-    where: { ...LIVE, id: opts.excludeId ? { not: opts.excludeId } : undefined, startsAt: { lt: horizon }, endsAt: { gt: startsAt } },
-    select: { startsAt: true, endsAt: true },
-  });
-  const suggestions = nearestFreeTimes(
-    new Date(Math.max(startsAt.getTime(), Date.now())),
-    duration,
-    clinic.schedules,
-    clinic.timezone,
-    busy.map((b): [number, number] => [b.startsAt.getTime(), b.endsAt.getTime()]),
-  ).map((d) => d.toISOString());
-
+  const suggestions = await freeTimesNear(clinic, startsAt, endsAt.getTime() - startsAt.getTime(), opts.excludeId);
   if (!hours.ok) throw badRequest(hours.reason, { suggestions });
   const where = overlap!.clinicId === clinicId ? 'an existing booking' : `the Doctor's booking at ${overlap!.clinic.name}`;
   throw new HttpError(409, `Appointment overlaps ${where}`, { suggestions });
@@ -185,9 +193,21 @@ appointmentsRouter.post(
     const clinicId = clinicForWrite(req, data.clinicId);
     const startsAt = new Date();
     const endsAt = new Date(startsAt.getTime() + WALK_IN_MS);
+    const doctor = user.role === 'DOCTOR';
+
+    // An appointment-only clinic refuses walk-ins; only the Doctor can accept one, with a reason (SDD 5.1).
+    const clinic = await prisma.clinic.findUnique({ where: { id: clinicId }, include: { schedules: true } });
+    if (!clinic) throw notFound('Clinic not found');
+    const override = clinic.appointmentOnly ? data.overrideReason : undefined;
+    if (clinic.appointmentOnly && !(doctor && override)) {
+      const suggestions = await freeTimesNear(clinic, startsAt, WALK_IN_MS);
+      const message = doctor
+        ? `${clinic.name} is appointment only. Give a reason to accept this walk-in.`
+        : `${clinic.name} is appointment only, so walk-ins are not accepted. Only the Doctor can accept a walk-in here.`;
+      throw new HttpError(409, message, { suggestions, appointmentOnly: true });
+    }
     await assertBookable(clinicId, startsAt, endsAt, { ignoreHours: true });
 
-    const doctor = user.role === 'DOCTOR';
     const appt = await prisma.appointment.create({
       data: {
         clinicId,
@@ -201,8 +221,8 @@ appointmentsRouter.post(
         walkInApprovedAt: doctor ? startsAt : null,
       },
     });
-    await eventFor(appt, 'BOOKED', user.userId);
-    if (doctor) await eventFor(appt, 'WALK_IN_APPROVED', user.userId);
+    await eventFor(appt, 'BOOKED', user.userId, override && `Walk-in accepted at appointment-only clinic: ${override}`);
+    if (doctor) await eventFor(appt, 'WALK_IN_APPROVED', user.userId, override);
     res.status(201).json(appt);
   }),
 );

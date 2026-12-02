@@ -20,6 +20,10 @@ import type { AuditTx } from '../audit/audit.service.js';
 import { checkMedicationSafety } from './medicationSafety.js';
 import { type DrugReference } from './drugReference.js';
 import { activeReference, decideItem, lockPatient, reviewRouter } from './review.js';
+import { renderMedicationCardHtml } from './medicationCard.js';
+import { renderHtmlToPdf } from '../documents/pdf.service.js';
+import { toPatientRef } from '../patients/patient.mapper.js';
+import { formatPatientNumber } from '../patients/patient.normalize.js';
 
 export const medicationsRouter = Router();
 
@@ -140,6 +144,55 @@ medicationsRouter.get(
       orderBy: [{ recordedAt: 'desc' }],
     });
     res.json({ items });
+  }),
+);
+
+/**
+ * GET /api/medications/card?patientId= — the printable medication card as a PDF
+ * (SDD 5.6 FR 13, script D-10). Each print is audited.
+ */
+medicationsRouter.get(
+  '/card',
+  validate(medicationQuerySchema, 'query'),
+  asyncHandler(async (req, res) => {
+    const { patientId } = req.query as unknown as { patientId: string };
+    const clinicId = clinicForWrite(req);
+    const [patient, clinic, medications, allergies] = await Promise.all([
+      prisma.patient.findFirst({ where: { id: patientId, voidedAt: null } }),
+      prisma.clinic.findUnique({ where: { id: clinicId } }),
+      prisma.medication.findMany({
+        where: { patientId, isCurrent: true, status: { in: ['ACTIVE', 'ON_HOLD'] } },
+        orderBy: [{ status: 'asc' }, { medicationName: 'asc' }],
+      }),
+      prisma.allergy.findMany({
+        where: { patientId, voidedAt: null },
+        orderBy: [{ severity: { sort: 'desc', nulls: 'last' } }, { recordedAt: 'asc' }], // allergenName is encrypted
+      }),
+    ]);
+    if (!patient) throw notFound('Patient not found');
+    if (!clinic) throw notFound('Clinic not found');
+
+    const plain = toPatientRef(patient);
+    const printedAt = new Date();
+    const pdf = await renderHtmlToPdf(
+      renderMedicationCardHtml({
+        clinic,
+        patient: { name: `${plain.firstName} ${plain.lastName}`, number: formatPatientNumber(patient.patientSeq) },
+        printedAt,
+        allergies,
+        medications,
+      }),
+    );
+    await recordAudit(actorFromRequest(req), {
+      action: AuditActions.MEDICATION_CARD_PRINTED,
+      resourceType: 'Patient',
+      resourceId: patientId,
+      metadata: { patientId, clinicId, medicationCount: medications.length, allergyCount: allergies.length },
+    });
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="medication-card-${formatPatientNumber(patient.patientSeq)}.pdf"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(pdf);
   }),
 );
 

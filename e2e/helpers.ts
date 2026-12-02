@@ -59,7 +59,7 @@ export async function signIn(page: Page, role: keyof typeof USERS, clinic = 'UER
       await page.goto('/#/select-clinic');
       await page.getByRole('radio', { name: new RegExp(clinic) }).click();
       await page.getByRole('button', { name: 'Continue to Dashboard' }).click();
-      await expect(page.getByRole('combobox', { name: 'Active clinic' })).toHaveValue(UERM_ID);
+      await expect(page.getByRole('combobox', { name: 'Active clinic' }).locator('option:checked')).toHaveText(new RegExp(clinic));
       await expect(page.getByRole('heading', { name: "Today's Appointments" })).toBeVisible();
       return;
     }
@@ -72,7 +72,7 @@ export async function signIn(page: Page, role: keyof typeof USERS, clinic = 'UER
   await expect(page.getByRole('heading', { name: 'Select Active Clinic' })).toBeVisible();
   await page.getByRole('radio', { name: new RegExp(clinic) }).click();
   await page.getByRole('button', { name: 'Continue to Dashboard' }).click();
-  await expect(page.getByRole('combobox', { name: 'Active clinic' })).toHaveValue(UERM_ID);
+  await expect(page.getByRole('combobox', { name: 'Active clinic' }).locator('option:checked')).toHaveText(new RegExp(clinic));
   await expect(page.getByRole('heading', { name: "Today's Appointments" })).toBeVisible();
   // MFA rotates the session cookie. Capture it after the authenticated dashboard loads.
   sessions.set(role, await page.context().cookies());

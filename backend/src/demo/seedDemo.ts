@@ -157,7 +157,7 @@ export async function seedDemo(log: (msg: string) => void = console.log): Promis
     const existing = await prisma.clinic.findUnique({ where: { id: c.id } });
     if (!existing) {
       await prisma.clinic.create({
-        data: { id: c.id, name: c.name, address: c.address, phone: c.phone, timezone: 'Asia/Manila' },
+        data: { id: c.id, name: c.name, address: c.address, phone: c.phone, appointmentOnly: c.appointmentOnly ?? false, timezone: 'Asia/Manila' },
       });
       await prisma.clinicSchedule.createMany({ data: c.hours.map((h) => ({ ...h, clinicId: c.id })) });
     } else if (!existing.phone) {

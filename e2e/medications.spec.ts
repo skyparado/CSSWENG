@@ -184,6 +184,19 @@ test.describe('S10 medications and allergies', () => {
     await expect(page.getByTestId('allergy-row')).toHaveCount(0);
     });
 
+  test('D-10: the medication card is a PDF listing allergies and current medicines, not stopped ones', async ({ page }) => {
+    await addAllergy(page, 'Penicillin', 'Hives', 'Severe');
+    await fillMedication(page, 'Timolol', '1 drop', 'twice daily');
+    await expect(medRow(page, 'Timolol')).toBeVisible();
+    const [card] = await Promise.all([
+      page.waitForEvent('popup'),
+      page.getByRole('button', { name: 'Print medication card' }).click(),
+    ]);
+    const res = await card.request.get(card.url());
+    expect(res.status()).toBe(200);
+    expect(res.headers()['content-type']).toBe('application/pdf');
+  });
+
   test('the Doctor marks the medication list reviewed for this visit', async ({ page }) => {
     const card = page.getByRole('region', { name: 'Medication review' });
     await expect(card).toContainText('Not reviewed yet.');

@@ -46,7 +46,8 @@ export default function Calendar() {
   const [slot, setSlot] = useState<string>();
   const [cancelling, setCancelling] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
-  const [error, setError] = useState<{ message: string; suggestions: string[] }>();
+  const [error, setError] = useState<{ message: string; suggestions: string[]; appointmentOnly?: boolean }>();
+  const [overrideReason, setOverrideReason] = useState('');
 
   const rangeStart = view === 'week' ? mondayOf(anchor) : anchor;
   const days = Array.from({ length: view === 'week' ? 7 : 1 }, (_, i) => addDays(rangeStart, i));
@@ -88,7 +89,11 @@ export default function Calendar() {
     history.reload();
   };
   const fail = (e: Error) =>
-    setError({ message: e.message, suggestions: e instanceof ApiError ? (e.details?.suggestions ?? []) : [] });
+    setError({
+      message: e.message,
+      suggestions: e instanceof ApiError ? (e.details?.suggestions ?? []) : [],
+      appointmentOnly: e instanceof ApiError && !!e.details?.appointmentOnly,
+    });
   const select = (a: Appointment) => {
     setSelected(a);
     setMode('book');
@@ -98,6 +103,7 @@ export default function Calendar() {
     select({ ...a, patient: selected && selected.id === a.id ? selected.patient : patient! });
     setSlot(undefined);
     setNotes('');
+    setOverrideReason('');
     refresh();
   };
 
@@ -105,7 +111,10 @@ export default function Calendar() {
     e.preventDefault();
     setError(undefined);
     if (mode === 'walkin') {
-      if (patient) api.walkIn({ clinicId, patientId: patient.id, reason: notes.trim() || undefined }).then(done, fail);
+      if (patient)
+        api
+          .walkIn({ clinicId, patientId: patient.id, reason: notes.trim() || undefined, overrideReason: overrideReason.trim() || undefined })
+          .then(done, fail);
       return;
     }
     if (!slot) return;
@@ -143,6 +152,7 @@ export default function Calendar() {
 
   const pickSuggestion = (iso: string) => {
     const p = zonedParts(new Date(iso), tz);
+    if (mode === 'walkin') setMode('book'); // a refused walk-in is booked into a free time instead
     setDate(p.date);
     setSlot(p.time);
     setError(undefined);
@@ -190,8 +200,10 @@ export default function Calendar() {
         </label>
       </div>
       <p className="notice">
-        {clinic!.name}: {schedules.length ? describeHours(schedules).join(', ') : 'no operating hours set'}. A walk-in needs
-        the Doctor's approval, which is recorded.
+        {clinic!.name}: {schedules.length ? describeHours(schedules).join(', ') : 'no operating hours set'}.{' '}
+        {clinic!.appointmentOnly
+          ? 'Appointment only: walk-ins are refused, and only the Doctor can accept one, with a reason.'
+          : "A walk-in needs the Doctor's approval, which is recorded."}
       </p>
 
       {followUpId && (
@@ -345,6 +357,18 @@ export default function Calendar() {
             {error && (
               <div role="alert">
                 <p className="error">{error.message}</p>
+                {error.appointmentOnly && doctor && mode === 'walkin' && (
+                  <>
+                    <label htmlFor="override-reason">Reason to accept this walk-in *</label>
+                    <textarea
+                      id="override-reason"
+                      rows={2}
+                      value={overrideReason}
+                      onChange={(e) => setOverrideReason(e.target.value)}
+                      placeholder="Why this patient is seen without an appointment"
+                    />
+                  </>
+                )}
                 {error.suggestions.length > 0 && (
                   <div className="slots" aria-label="Nearest free times">
                     <span className="muted">Nearest free times:</span>
@@ -361,8 +385,17 @@ export default function Calendar() {
               </div>
             )}
             <div className="row" style={{ marginTop: 16 }}>
-              <button className="primary" disabled={mode === 'walkin' ? !patient : !slot || (mode === 'book' && !patient)}>
-                {{ book: 'Book Appointment', reschedule: 'Confirm New Time', walkin: 'Book Walk-in Now' }[mode]}
+              <button
+                className="primary"
+                disabled={
+                  mode === 'walkin'
+                    ? !patient || (!!error?.appointmentOnly && doctor && !overrideReason.trim())
+                    : !slot || (mode === 'book' && !patient)
+                }
+              >
+                {mode === 'walkin' && error?.appointmentOnly && doctor
+                  ? 'Accept Walk-in'
+                  : { book: 'Book Appointment', reschedule: 'Confirm New Time', walkin: 'Book Walk-in Now' }[mode]}
               </button>
               {mode !== 'book' && <button type="button" onClick={() => setMode('book')}>Back</button>}
             </div>
