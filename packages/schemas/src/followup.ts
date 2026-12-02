@@ -98,6 +98,15 @@ export const calendarDateSchema = z
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'date must be YYYY-MM-DD')
   .refine((s) => !Number.isNaN(Date.parse(`${s}T00:00:00Z`)), 'invalid date');
 
+/**
+ * Task types that can repeat (FR-5.5.2): a check-up, and also a recurring lab
+ * test, injection or procedure, such as a monthly injection. A one-off
+ * follow-up consultation does not repeat.
+ */
+export const RECURRING_TASK_TYPES = ['CHECK_UP', 'LAB_TEST', 'INJECTION', 'PROCEDURE'] as const;
+export const canRecur = (taskType: string): boolean =>
+  (RECURRING_TASK_TYPES as readonly string[]).includes(taskType);
+
 /** Doctor-only: create a follow-up task (FR-5.5.1). */
 export const followUpCreateSchema = z.object({
   patientId: idSchema,

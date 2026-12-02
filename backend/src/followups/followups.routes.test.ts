@@ -174,6 +174,29 @@ describe('POST /api/follow-ups', () => {
     });
   });
 
+  it.each(['CHECK_UP', 'LAB_TEST', 'INJECTION', 'PROCEDURE'])('accepts a repeat interval on a %s (FR-5.5.2)', async (taskType) => {
+    db.patient.findFirst.mockResolvedValue({ id: 'p1' });
+    db.clinic.findUnique.mockResolvedValue({ id: 'c1' });
+    db.followUp.create.mockImplementation(async ({ data }) => ({ id: 'f9', ...data, patient: openTask.patient }));
+
+    const res = await request(doctorApp).post('/api/follow-ups').send({ ...body, taskType, recallIntervalDays: 30 });
+
+    expect(res.status).toBe(201);
+    expect(db.followUp.create.mock.calls[0][0].data).toMatchObject({ taskType, recallIntervalDays: 30 });
+  });
+
+  it('refuses a repeat interval on a one-off follow-up consultation', async () => {
+    db.patient.findFirst.mockResolvedValue({ id: 'p1' });
+    db.clinic.findUnique.mockResolvedValue({ id: 'c1' });
+
+    const res = await request(doctorApp)
+      .post('/api/follow-ups')
+      .send({ ...body, taskType: 'FOLLOW_UP', recallIntervalDays: 30 });
+
+    expect(res.status).toBe(400);
+    expect(db.followUp.create).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['another patient', { patientId: 'other', clinicId: 'c1' }],
     ['another clinic', { patientId: 'p1', clinicId: 'c2' }],

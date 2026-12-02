@@ -11,6 +11,7 @@ export const AuditActions = {
   ACCOUNT_LOCKED: 'ACCOUNT_LOCKED',
   LOGOUT: 'LOGOUT',
   CLINIC_SELECTED: 'CLINIC_SELECTED',
+  APPOINTMENT_WALK_IN_OVERRIDE: 'APPOINTMENT_WALK_IN_OVERRIDE',
   // User admin
   USER_CREATED: 'USER_CREATED',
   USER_UPDATED: 'USER_UPDATED',
@@ -74,6 +75,13 @@ export const AuditActions = {
   DEMO_DATA_SEEDED: 'DEMO_DATA_SEEDED',
   // Demo doctor and secretary (src/demo/provisionAccounts.ts)
   DEMO_ACCOUNT_PROVISIONED: 'DEMO_ACCOUNT_PROVISIONED',
+
+  // Documents (SDD 5.2 and US-03: requests, preparation, signing, revision and delivery)
+  DOCUMENT_REQUESTED: 'DOCUMENT_REQUESTED',
+  DOCUMENT_PREPARED: 'DOCUMENT_PREPARED',
+  DOCUMENT_SIGNED: 'DOCUMENT_SIGNED',
+  DOCUMENT_REVISED: 'DOCUMENT_REVISED',
+  DOCUMENT_DELIVERED: 'DOCUMENT_DELIVERED',
 
   // Reports (SDD 5.2: every view and export is audited)
   REPORT_VIEWED: 'REPORT_VIEWED',

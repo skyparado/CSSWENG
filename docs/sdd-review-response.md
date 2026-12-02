@@ -24,14 +24,14 @@ Four outcomes are used:
 
 | # | Outcome | Response |
 |---|---|---|
-| H1 Walk-ins at appointment-only clinics | Open | No appointment-only setting exists on Clinic. Either add it or record in 5.1 that Happy Eyes is enforced by staff practice, not by the system. |
+| H1 Walk-ins at appointment-only clinics | Built | `Clinic.appointmentOnly`, set for Happy Eyes. A walk-in there is refused with the nearest free times; the Doctor can accept one with a reason, kept as a `WALK_IN_OVERRIDE` history entry and an `APPOINTMENT_WALK_IN_OVERRIDE` audit entry. |
 | H2 User-to-clinic authorization | Built | `UserClinic` model, `auth/clinicScope.ts`, and clinics assigned at approval. Rewrite 5.1 and the approval flow to describe it. |
 | H3 Blank eye diagram templates in 5.7 | Built | `frontend/src/EyeTemplatePicker.tsx` offers anterior and posterior OD and OS templates as a drawing base. Update 5.7. |
 | H4 Table 3-1 US-__ placeholders | Document | Fill using the reviewer's own suggested mapping and note the duplicate pairs. |
 | H5 Rewrite 5.5 and 5.6 in IPO format | Built into the draft | Mau's as-built draft is already in that format. Applying it closes this, but see the two false claims below. |
 | H6 Table 4-1 missing, template text, references | Document | Add Table 4-1, delete the italic template instruction, add the DB document to 1.4. |
 | H7 Performance targets unaddressed | Document, needs QA numbers | State the 3 s chart and 5 s PDF targets in 5.2 and 5.3 and add the availability note to Ch 3. The measured figures come from Sky. |
-| M1 No document.requested audit event | Open | No `DOCUMENT_*` actions exist in `audit/actions.ts`. Either add the event or record the gap. |
+| M1 No document.requested audit event | Built | `DOCUMENT_REQUESTED`, `DOCUMENT_PREPARED`, `DOCUMENT_SIGNED`, `DOCUMENT_REVISED` and `DOCUMENT_DELIVERED` are written by `documents.routes.ts`. Covered by `documents.audit.test.ts`. |
 | M2 Prescription alerts: duplicates and interactions | Partly built | Allergy conflict and duplicate checks exist. There is no drug-to-drug interaction check. |
 | M3 Prescription template missing pad fields | Document, client | License number, S2, PTR and the rest. Needs Dr. Pacio to confirm. |
 | M4 Secretary can see the task reason | Built | Fixed. `present()` in `followups.routes.ts` strips the reason, closure note and recall rule for a non-Doctor, and a reason search is refused for the Secretary. Covered by five tests. |
@@ -41,7 +41,7 @@ Four outcomes are used:
 | M8 Printable medication card (FR-5.6.13) | Open | Not built. Mau's draft marks it Not built in one table and Partial in another; pick one. |
 | M9 "Connected clinical camera" | Document | Change to file upload from the Doctor's device. |
 | M10 5.3 scan-and-attach role vs 5.7 Doctor-only | Document | Clinical images are Doctor-only in code. Align 5.3. |
-| M11 Doctor-editable lookup lists | Partly built | `MedicationReference` exists and is replaceable without a code change. Diagnosis and examination templates have no maintenance function. |
+| M11 Doctor-editable lookup lists | Built | The examination field list has its own screen, and the medication and allergen reference is edited and published from the lookup panel on the Medications screen. Diagnoses are free text, so there is no list to keep. |
 | M12 Clinic-change audit lacks previous and new | Open | No previous or new clinic is recorded on the change. |
 | M13 Consent in D2 vs D3 | Done | Already marked done. |
 | M14 Intake: who starts it, HMO fields, destinations | Built | Doctor or Secretary may start a session, and HMO and referral fields are in the intake schema. Update 5.8. |
@@ -66,8 +66,8 @@ supplies.
 | H6 Secretary must not see the clinical reason | Built | Fixed server-side, same as Review A M4. Add FR-5.5.10 to record it. |
 | H7 Intake duplicate check and "Please see the secretary" | Built | The tablet receives only that message and no record data. Matches the suggested fix exactly. |
 | H8 Doctor or Secretary may start an intake session | Built | `requireRole('SECRETARY', 'DOCTOR')` on the start route. Update 5.8.1, Table 7-1 and UC-20. |
-| M1 Recurring recall tasks | Partly built | `followups/recall.ts` regenerates the next check-up from a completed one that carries a recall interval. Recurring procedure tasks are explicitly refused, so that part still needs a written deferral. |
-| M2 Audit events for follow-ups and medications | Partly built | Only `FOLLOW_UP_STATUS_CHANGED`, `MEDICATION_SAFETY_ALERTS_ACKNOWLEDGED`, `MEDICATION_LIST_REVIEWED` and `CONSENT_WITHDRAWN` are actually written. `FOLLOW_UP_CREATED`, `OUTREACH_RECORDED`, `REMINDER_REQUESTED`, `MEDICATION_CREATED`, `MEDICATION_UPDATED`, `ALLERGY_UPDATED`, `REPORTED_MEDICINE_DECIDED` and `MEDICATION_REFERENCE_APPROVED` are defined but never written; those requests are captured only by the generic `HTTP_REQUEST` entry, which has no before and after values. |
+| M1 Recurring recall tasks | Built | `followups/recall.ts` repeats any completed check-up, lab test, injection or procedure that carries an interval, as the same task type, timed from completion. A one-off follow-up consultation does not repeat. |
+| M2 Audit events for follow-ups and medications | Built | Follow-up creation and changes, contact attempts, reminder requests, medication and allergy changes, reported-medicine decisions and drug reference approval are all written as named events through `auditPatientChange`, which stores the changed field names and keeps clinical values in the record itself. The earlier version of this row missed them because they are written by name as strings. |
 | M3 Tables 5-5 and 5-6 and a sequence diagram each | Partly | Mau's draft supplies the IPO tables. The two diagrams are still missing. |
 | M4 Name the drug reference in Table 3-2 | Partly | `MedicationReference` is real and versioned, 50 drugs in 11 classes. It still needs a name in Table 3-2 and Dr. Pacio's approval. |
 | M5 Comparison duplicated between 5.4 and 5.6 | Document | Keep comparison in 5.4 and link from 5.6. |
@@ -95,23 +95,13 @@ Four rows above were wrong. The code was checked again on Dec 2.
 4. **Review B M1 recurring recalls.** Marked Open; check-up recalls are built. See the
    row above.
 
-## Three places where the SDD now claims more than the code does
+## Three places where the SDD claimed more than the code did
 
-The reviewer's suggested fixes were written into Chapters 4 and 5, but three of them were
-never implemented. The document now overstates the system.
-
-1. **Appointment-only clinics.** 5.1.1 and Table 5-1 describe an appointment-only setting
-   per clinic, a refused walk-in and an audited Doctor override. `Clinic` has no such
-   field and there is no override anywhere in the code.
-2. **Drug-to-drug interaction alerts.** 5.2.1 and Table 5-2 say prescriptions are checked
-   for interactions using an approved reference. `medicationSafety.ts` checks allergy
-   conflicts and duplicates only, and Table 3-2 names no interaction source.
-3. **The `document.requested` audit event.** 5.2.1 and Table 5-2 name it. The
-   `DocumentRequest` record is real, but `audit/actions.ts` has no `DOCUMENT_*` action, so
-   the request leaves only the generic request-level entry.
-
-Each needs either a build decision or a written deferral in Chapter 9. The options are set
-out in `docs/sdd/review-remaining-edits.md`.
+Two of the three were built on Dec 2: appointment-only clinics with the Doctor
+override, and the document audit events. Drug-to-drug interaction alerts stay
+deferred. They need a licensed interaction source and the Doctor's approval of
+it, and inventing interaction pairs would be unsafe, so SDD 5.2 and FR-5.6.6 now
+describe allergy and duplicate checks only.
 
 ## Summary
 

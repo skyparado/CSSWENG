@@ -13,6 +13,7 @@ const ACTION_LABEL = {
   CANCELLED: 'Cancelled',
   STATUS_CHANGED: 'Status changed',
   WALK_IN_APPROVED: 'Walk-in approved',
+  WALK_IN_OVERRIDE: 'Walk-in accepted by appointment-only override',
 };
 const live = (a: Appointment) => a.status !== 'CANCELLED' && a.status !== 'NO_SHOW';
 const pendingWalkIn = (a: Appointment) => a.walkIn && !a.walkInApprovedAt;
@@ -47,6 +48,9 @@ export default function Calendar() {
   const [cancelling, setCancelling] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [error, setError] = useState<{ message: string; suggestions: string[] }>();
+  // SDD 5.1: walk-ins at an appointment-only clinic need the Doctor and a reason.
+  const [apptOnly, setApptOnly] = useState(Boolean(clinic!.appointmentOnly));
+  const [overrideReason, setOverrideReason] = useState('');
 
   const rangeStart = view === 'week' ? mondayOf(anchor) : anchor;
   const days = Array.from({ length: view === 'week' ? 7 : 1 }, (_, i) => addDays(rangeStart, i));
@@ -105,7 +109,15 @@ export default function Calendar() {
     e.preventDefault();
     setError(undefined);
     if (mode === 'walkin') {
-      if (patient) api.walkIn({ clinicId, patientId: patient.id, reason: notes.trim() || undefined }).then(done, fail);
+      if (patient) {
+        const override = apptOnly && doctor ? overrideReason.trim() : undefined;
+        api
+          .walkIn({ clinicId, patientId: patient.id, reason: notes.trim() || undefined, overrideReason: override || undefined })
+          .then((a) => {
+            setOverrideReason('');
+            done(a);
+          }, fail);
+      }
       return;
     }
     if (!slot) return;
@@ -188,10 +200,26 @@ export default function Calendar() {
           <input type="checkbox" checked={showOther} onChange={(e) => setShowOther(e.target.checked)} style={{ width: 'auto', marginRight: 6 }} />
           Show Doctor's hours at other clinics
         </label>
+        {doctor && (
+          <label style={{ margin: 0, fontWeight: 400 }}>
+            <input
+              type="checkbox"
+              checked={apptOnly}
+              onChange={(e) => {
+                const next = e.target.checked;
+                api.setAppointmentOnly(clinicId, next).then((c) => setApptOnly(Boolean(c.appointmentOnly)), fail);
+              }}
+              style={{ width: 'auto', marginRight: 6 }}
+            />
+            Appointment only
+          </label>
+        )}
       </div>
       <p className="notice">
-        {clinic!.name}: {schedules.length ? describeHours(schedules).join(', ') : 'no operating hours set'}. A walk-in needs
-        the Doctor's approval, which is recorded.
+        {clinic!.name}: {schedules.length ? describeHours(schedules).join(', ') : 'no operating hours set'}.{' '}
+        {apptOnly
+          ? 'By appointment only: a walk-in is refused unless the Doctor accepts it with a reason, which is recorded.'
+          : "A walk-in needs the Doctor's approval, which is recorded."}
       </p>
 
       {followUpId && (
@@ -294,7 +322,30 @@ export default function Calendar() {
               </>
             )}
 
-            {mode === 'walkin' ? (
+            {mode === 'walkin' && apptOnly ? (
+              doctor ? (
+                <>
+                  <p className="muted">
+                    {clinic!.name} is by appointment only. To accept this walk-in now, give a reason. It is kept in the
+                    appointment history.
+                  </p>
+                  <label htmlFor="override-reason">Reason for accepting the walk-in *</label>
+                  <textarea
+                    id="override-reason"
+                    rows={2}
+                    value={overrideReason}
+                    onChange={(e) => setOverrideReason(e.target.value)}
+                    required
+                    minLength={3}
+                  />
+                </>
+              ) : (
+                <p className="muted">
+                  {clinic!.name} is by appointment only. Book one of the clinic's times instead; only the Doctor can
+                  accept a walk-in here.
+                </p>
+              )
+            ) : mode === 'walkin' ? (
               <p className="muted">
                 Booked for now ({formatTime(zonedParts(new Date(), tz).time)}), even outside clinic hours.{' '}
                 {doctor ? 'You are the Doctor, so it is approved at once.' : 'The Doctor must approve it.'}

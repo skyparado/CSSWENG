@@ -437,6 +437,8 @@ model Clinic {
   email     String?
   timezone  String   @default("Asia/Manila")
   isActive  Boolean  @default(true)
+  /// Walk-ins are refused here unless the Doctor overrides with a reason (SDD 5.1).
+  appointmentOnly Boolean @default(false)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -521,6 +523,7 @@ enum AppointmentAction {
   CANCELLED
   STATUS_CHANGED
   WALK_IN_APPROVED
+  WALK_IN_OVERRIDE
 }
 
 /// Append-only history of an appointment: the original booking is kept when

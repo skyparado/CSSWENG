@@ -20,6 +20,7 @@ import {
 } from '../followUpStatus';
 import { go, useLoad, useSession } from '../session';
 import { zonedParts } from '../time';
+import { canRecur } from '@clinic/schemas';
 
 const PAGE_SIZE = 7;
 type Chip = 'all' | FollowUpBucket;
@@ -365,7 +366,7 @@ function NewFollowUpDialog({ clinicId, clinicName, today, onClose, onSaved }: { 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!patient) return setError('Choose a patient');
-    api.createFollowUp({ clinicId, patientId: patient.id, taskType, recallIntervalDays: taskType === 'CHECK_UP' && interval ? Number(interval) : undefined, reason: reason.trim(), dueDate, priority }).then(onSaved, (err: Error) => setError(err.message));
+    api.createFollowUp({ clinicId, patientId: patient.id, taskType, recallIntervalDays: canRecur(taskType) && interval ? Number(interval) : undefined, reason: reason.trim(), dueDate, priority }).then(onSaved, (err: Error) => setError(err.message));
   };
   return (
     <div className="backdrop" role="presentation">
@@ -382,7 +383,7 @@ function NewFollowUpDialog({ clinicId, clinicName, today, onClose, onSaved }: { 
             </option>
           ))}
         </select>
-        {taskType === 'CHECK_UP' && <><label htmlFor="nf-recall">Routine recall interval after completion (days, optional)</label>
+        {canRecur(taskType) && <><label htmlFor="nf-recall">Repeat every (days after completion, optional)</label>
           <input id="nf-recall" type="number" min={1} max={36500} value={interval} onChange={(e) => setIntervalDays(e.target.value)} /></>}
         <label htmlFor="nf-reason">Reason</label>
         <input id="nf-reason" value={reason} onChange={(e) => setReason(e.target.value)} required maxLength={255} />
