@@ -183,12 +183,12 @@ Some report views are available only to you and cannot be exported by the Secret
 
 **User Accounts** is where you manage the clinic's staff.
 
-- **Create** an account with a username, email, full name, role and a temporary password. The account must change that password at first sign-in and must enrol an authenticator.
+- **Create** an account with a username, email, full name, role and a temporary password. The account must change that password at first sign-in and must enroll an authenticator.
 - **Approve** or reject accounts that are waiting.
 - **Clinics** assigns which clinics a Secretary may work in. You can work in all of them.
 - **Reset password** sets a new temporary password.
 - **Unlock** clears a lockout after five failed attempts.
-- **Reset authenticator** clears the enrolled authenticator so that person, or a new person taking over the account, can enrol a fresh one. You confirm with your own password and set a temporary password at the same time. Every session that account had ends immediately.
+- **Reset authenticator** clears the enrolled authenticator so that person, or a new person taking over the account, can enroll a fresh one. You confirm with your own password and set a temporary password at the same time. Every session that account had ends immediately.
 - **Revoke** closes an account. Records that person created stay in the system.
 
 You cannot reset your own authenticator here. That would let anyone at an unlocked desk replace your second factor. If you lose your phone and have no backup authenticator, follow the recovery steps in the deployment guide.
