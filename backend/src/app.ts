@@ -32,6 +32,7 @@ import { createComparisonRouter, createFindingRouter, createLabResultRouter } fr
 import { prisma } from './prisma.js';
 import { auditRouter } from './audit/audit.routes.js';
 import { auditMiddleware } from './audit/audit.middleware.js';
+import { rejectCrossSiteRequests } from './auth/csrf.js';
 import { clinicalImagesRouter } from './clinicalImages/clinicalImages.routes.js';
 import { tabletIntakeRouter } from './tabletIntake/tabletIntake.routes.js';
 import { reportsRouter } from './reports/reports.routes.js';
@@ -106,6 +107,11 @@ export function createApp(): Express {
   // BEFORE routes so every route's response is observed. It skips /health
   // and /api/audit itself to avoid noise and recursion.
   app.use(auditMiddleware);
+
+  // CSRF second layer (behind SameSite=Lax): refuse state-changing API
+  // requests a browser marks as cross-site. After the audit middleware so the
+  // refusal is logged with the actor; before any route can act on it.
+  app.use('/api', rejectCrossSiteRequests);
 
   // On every request that has a session, re-check the user's status and
   // role against the DB so a doctor's revoke or role change takes effect

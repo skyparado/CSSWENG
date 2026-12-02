@@ -10,6 +10,7 @@
  *   - security headers (HSTS, CSP, nosniff, framing, referrer, no X-Powered-By)
  *   - /health/ready answers ok
  *   - the API refuses an anonymous request, without caching it
+ *   - a cross-site POST is refused (CSRF guard) and CORS admits no foreign origin
  *   - cookie flags (HttpOnly, Secure, SameSite) on every cookie the site sets
  *
  * --rate-limit also sends 11 failed sign-ins for a made-up username and expects
@@ -89,6 +90,15 @@ check('API refuses anonymous request (401)', me.status === 401, String(me.status
 check('API responses are not cached (no-store)', /no-store/.test(me.headers.get('cache-control') ?? ''), me.headers.get('cache-control') ?? '(missing)');
 check('API sends rate-limit headers', (me.headers.get('ratelimit') ?? me.headers.get('ratelimit-policy') ?? '') !== '',
   me.headers.get('ratelimit') ?? '(missing)');
+
+// 4b. CSRF: a state-changing request a browser marks as cross-site is refused.
+// Sign-out is used because it changes nothing without a session.
+const forged = await get(origin + '/api/auth/logout', {
+  method: 'POST', headers: { Origin: 'https://attacker.example', 'Sec-Fetch-Site': 'cross-site', 'Content-Type': 'text/plain' }, body: 'x',
+});
+check('Cross-site POST refused (CSRF guard, 403)', forged.status === 403, String(forged.status));
+check('CORS does not allow a foreign origin', (forged.headers.get('access-control-allow-origin') ?? '') !== 'https://attacker.example',
+  forged.headers.get('access-control-allow-origin') ?? '(none)');
 
 // 5. Optional: password step of a real sign-in, for the session cookie
 if (process.env.CHECK_USERNAME && process.env.CHECK_PASSWORD) {

@@ -5,6 +5,20 @@ import { defineConfig, devices } from '@playwright/test';
 // Values already set in the shell win.
 if (existsSync('backend/.env')) process.loadEnvFile('backend/.env');
 
+// The helpers create, change and delete rows directly. If backend/.env points at
+// a hosted database (Render, Neon, ...), the suite would write test data into it,
+// so refuse unless the database is on this machine, a private network, or the CI service container.
+// Checked by host name only: the URL itself is never printed.
+const dbHost = (() => {
+  try { return new URL(process.env.DATABASE_URL ?? '').hostname.replace(/^\[|\]$/g, ''); } catch { return ''; }
+})();
+const localDb = ['localhost', '127.0.0.1', '::1', 'postgres'].includes(dbHost)
+  || /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(dbHost); // a VM or container on a private network
+if (dbHost && !localDb && process.env.E2E_ALLOW_REMOTE_DB !== '1') {
+  throw new Error('Refusing to run e2e tests: DATABASE_URL is not a local database. Point it at a local test database '
+    + '(or set E2E_ALLOW_REMOTE_DB=1 for a disposable remote test database you own).');
+}
+
 /**
  * End-to-end tests (e2e/). They expect the seeded dev data (npm run db:seed)
  * and the services from docker-compose.yml. Locally the dev servers are
