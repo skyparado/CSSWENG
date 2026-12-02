@@ -28,6 +28,8 @@ export interface AuditEntry {
   id: string;
   userId: string | null;
   userEmail: string | null;
+  /** The account behind userId, looked up when the entry stored no email. Display only. */
+  account?: { username: string; email: string } | null;
   userRole: string | null;
   action: string;
   resourceType: string | null;

@@ -22,6 +22,8 @@ const ACTIONS: Array<{ value: string; label: string; group: string }> = [
   { value: 'LOGOUT', label: 'Sign-out', group: 'Access' },
   { value: 'ACCESS_REFUSED', label: 'Access refused', group: 'Access' },
   { value: 'CLINIC_SELECTED', label: 'Clinic changed', group: 'Access' },
+  { value: 'MFA_CHALLENGE', label: 'Verification code requested', group: 'Access' },
+  { value: 'MFA_RESET', label: 'Authenticator reset', group: 'Access' },
   { value: 'USER_CREATED', label: 'Account created', group: 'Accounts' },
   { value: 'USER_UPDATED', label: 'Account updated', group: 'Accounts' },
   { value: 'USER_APPROVED', label: 'Account approved', group: 'Accounts' },
@@ -31,16 +33,42 @@ const ACTIONS: Array<{ value: string; label: string; group: string }> = [
   { value: 'USER_UNLOCKED', label: 'Account unlocked', group: 'Accounts' },
   { value: 'USER_PASSWORD_RESET', label: 'Password reset', group: 'Accounts' },
   { value: 'USER_CLINICS_ASSIGNED', label: 'Clinics assigned', group: 'Accounts' },
+  { value: 'USER_PASSWORD_RESET_FORCED', label: 'Password change forced', group: 'Accounts' },
+  { value: 'USER_PASSWORD_CHANGED', label: 'Password changed', group: 'Accounts' },
+  { value: 'DEMO_ACCOUNT_PROVISIONED', label: 'Demo account provisioned', group: 'Accounts' },
   { value: 'PATIENT_CHART_VIEWED', label: 'Chart viewed', group: 'Patients' },
   { value: 'PATIENT_VOIDED', label: 'Patient voided', group: 'Patients' },
+  { value: 'PROBLEM_RESOLVED', label: 'Problem resolved', group: 'Patients' },
+  { value: 'ENCOUNTER_DISCARDED', label: 'Visit draft discarded', group: 'Patients' },
+  { value: 'CONSENT_WITHDRAWN', label: 'Consent withdrawn', group: 'Patients' },
+  { value: 'DEMO_DATA_SEEDED', label: 'Demo data loaded', group: 'Patients' },
   { value: 'CLINICAL_IMAGE_UPLOADED', label: 'Image uploaded', group: 'Images' },
   { value: 'IMAGE_ANNOTATION_SAVED', label: 'Annotation saved', group: 'Images' },
+  { value: 'CLINICAL_IMAGE_UPDATED', label: 'Image updated', group: 'Images' },
+  { value: 'CLINICAL_IMAGE_DELETED', label: 'Image deleted', group: 'Images' },
   { value: 'INTAKE_SESSION_STARTED', label: 'Intake started', group: 'Intake' },
   { value: 'INTAKE_SESSION_SUBMITTED', label: 'Intake submitted', group: 'Intake' },
   { value: 'INTAKE_SESSION_CANCELLED', label: 'Intake cancelled', group: 'Intake' },
-  { value: 'MEDICATION_LIST_REVIEWED', label: 'Medication list reviewed', group: 'Patients' },
-  { value: 'MEDICATION_CARD_PRINTED', label: 'Medication card printed', group: 'Patients' },
+  { value: 'INTAKE_SUBMISSION_REVIEWED', label: 'Intake reviewed', group: 'Intake' },
+  { value: 'MEDICATION_LIST_REVIEWED', label: 'Medication list reviewed', group: 'Medications' },
+  { value: 'MEDICATION_CREATED', label: 'Medication added', group: 'Medications' },
+  { value: 'MEDICATION_UPDATED', label: 'Medication updated', group: 'Medications' },
+  { value: 'ALLERGY_CREATED', label: 'Allergy added', group: 'Medications' },
+  { value: 'ALLERGY_UPDATED', label: 'Allergy updated', group: 'Medications' },
+  { value: 'ALLERGY_VOIDED', label: 'Allergy voided', group: 'Medications' },
+  { value: 'REPORTED_MEDICINE_DECIDED', label: 'Reported medicine reviewed', group: 'Medications' },
+  { value: 'MEDICATION_SAFETY_ALERTS_ACKNOWLEDGED', label: 'Safety alerts acknowledged', group: 'Medications' },
+  { value: 'MEDICATION_REFERENCE_APPROVED', label: 'Drug reference approved', group: 'Medications' },
+  { value: 'EXAM_LOOKUP_PUBLISHED', label: 'Exam field list published', group: 'Maintenance' },
+  { value: 'MEDICATION_CARD_PRINTED', label: 'Medication card printed', group: 'Medications' },
   { value: 'APPOINTMENT_WALK_IN_OVERRIDE', label: 'Walk-in override', group: 'Patients' },
+  { value: 'FOLLOW_UP_CREATED', label: 'Follow-up set', group: 'Follow-ups' },
+  { value: 'FOLLOW_UP_UPDATED', label: 'Follow-up updated', group: 'Follow-ups' },
+  { value: 'FOLLOW_UP_STATUS_CHANGED', label: 'Follow-up status changed', group: 'Follow-ups' },
+  { value: 'OUTREACH_RECORDED', label: 'Call attempt logged', group: 'Follow-ups' },
+  { value: 'OUTREACH_DELIVERY_UPDATED', label: 'Reminder delivery updated', group: 'Follow-ups' },
+  { value: 'REMINDER_REQUESTED', label: 'Reminder queued', group: 'Follow-ups' },
+  { value: 'REMINDER_UNCERTAIN', label: 'Reminder outcome unknown', group: 'Follow-ups' },
   { value: 'DOCUMENT_REQUESTED', label: 'Document requested', group: 'Documents' },
   { value: 'DOCUMENT_PREPARED', label: 'Document prepared', group: 'Documents' },
   { value: 'DOCUMENT_SIGNED', label: 'Document signed', group: 'Documents' },
@@ -49,6 +77,10 @@ const ACTIONS: Array<{ value: string; label: string; group: string }> = [
   { value: 'RIGHTS_REQUEST_RECORDED', label: 'Rights request recorded', group: 'Privacy' },
   { value: 'RIGHTS_REQUEST_COMPLETED', label: 'Rights request completed', group: 'Privacy' },
   { value: 'RIGHTS_REQUEST_DENIED', label: 'Rights request denied', group: 'Privacy' },
+  { value: 'REPORT_VIEWED', label: 'Report viewed', group: 'Reports' },
+  { value: 'REPORT_EXPORT_REQUESTED', label: 'Report export requested', group: 'Reports' },
+  { value: 'REPORT_EXPORTED', label: 'Report exported', group: 'Reports' },
+  { value: 'REPORT_DOWNLOADED', label: 'Report downloaded', group: 'Reports' },
   { value: 'BACKUP_REQUESTED', label: 'Backup requested', group: 'Maintenance' },
   { value: 'BACKUP_COMPLETED', label: 'Backup completed', group: 'Maintenance' },
   { value: 'BACKUP_FAILED', label: 'Backup failed', group: 'Maintenance' },
@@ -56,6 +88,7 @@ const ACTIONS: Array<{ value: string; label: string; group: string }> = [
   { value: 'RETENTION_PURGE_REQUESTED', label: 'Retention purge requested', group: 'Maintenance' },
   { value: 'RETENTION_PURGE_COMPLETED', label: 'Retention purge completed', group: 'Maintenance' },
   { value: 'RETENTION_PURGE_FAILED', label: 'Retention purge failed', group: 'Maintenance' },
+  { value: 'RETENTION_PURGE', label: 'Retention purge', group: 'Maintenance' },
   { value: 'HTTP_REQUEST', label: 'Raw HTTP request', group: 'Other' },
 ];
 
@@ -85,7 +118,8 @@ const EMPTY: AuditFilters = {
  * is deliberately no edit or delete here.
  */
 export default function AuditLog() {
-  const { clinic } = useSession();
+  const { clinic, clinics } = useSession();
+  const clinicNames = new Map(clinics.map((c) => [c.id, c.name]));
   // Draft is what the form holds; applied is what the query uses, so typing
   // in a box does not fire a request per keystroke.
   const [draft, setDraft] = useState<AuditFilters>(EMPTY);
@@ -131,7 +165,7 @@ export default function AuditLog() {
 
   return (
     <>
-      <div className="row between">
+      <div className="row between audit-head">
         <div>
           <h1>Audit Log</h1>
           <p className="muted">
@@ -325,6 +359,7 @@ export default function AuditLog() {
                 <AuditRow
                   key={entry.id}
                   entry={entry}
+                  clinicNames={clinicNames}
                   open={expanded === entry.id}
                   onToggle={() => setExpanded(expanded === entry.id ? null : entry.id)}
                 />
@@ -358,10 +393,12 @@ export default function AuditLog() {
 
 function AuditRow({
   entry,
+  clinicNames,
   open,
   onToggle,
 }: {
   entry: AuditEntry;
+  clinicNames: Map<string, string>;
   open: boolean;
   onToggle: () => void;
 }) {
@@ -378,14 +415,17 @@ function AuditRow({
           </span>
         </td>
         <td>
-          {entry.userEmail ?? <span className="muted">not signed in</span>}
-          {entry.userRole && <span className="muted"> ({entry.userRole})</span>}
+          <AuditUser entry={entry} />
         </td>
         <td className="muted">
           {entry.resourceType ? (
             <>
               {entry.resourceType}
-              {entry.resourceId && <span className="audit-id"> {entry.resourceId}</span>}
+              {entry.resourceType === 'Clinic' && entry.resourceId && clinicNames.has(entry.resourceId) ? (
+                <> {clinicNames.get(entry.resourceId)}</>
+              ) : (
+                entry.resourceId && <span className="audit-id"> {entry.resourceId}</span>
+              )}
             </>
           ) : (
             '--'
@@ -432,6 +472,19 @@ function AuditRow({
       )}
     </>
   );
+}
+
+/**
+ * Who did it. Many events record only the account id (refusals, clinic
+ * changes, sign-out); the server looks the account up for display. Only an
+ * entry with no account at all was made by someone not signed in.
+ */
+function AuditUser({ entry }: { entry: AuditEntry }) {
+  const name = entry.userEmail ?? entry.account?.email;
+  const role = entry.userRole && <span className="muted"> ({entry.userRole})</span>;
+  if (name) return <>{name}{role}</>;
+  if (entry.userId) return <><span className="muted">deleted account</span> <span className="audit-id">{entry.userId}</span>{role}</>;
+  return <><span className="muted">not signed in</span>{role}</>;
 }
 
 /**
