@@ -4,6 +4,8 @@ import { createApp } from '../app.js';
 import { prisma } from '../prisma.js';
 import { loginAgent } from '../test-utils/authAgent.js';
 import { testPatientData } from '../test-utils/patientData.js';
+import { waitForAudit } from '../test-utils/waitForAudit.js';
+import { AuditActions } from '../audit/actions.js';
 
 /**
  * Integration tests that hit the real database through the HTTP layer.
@@ -149,6 +151,60 @@ describe('clinics + appointments (DB)', () => {
     expect(res.body.walkIn).toBe(true);
     expect(res.body.walkInApprovedAt).not.toBeNull();
     await agent.delete(`/api/appointments/${res.body.id}`).send({ reason: 'cleanup' });
+  });
+
+  describe('appointment-only clinic (SDD 5.1)', () => {
+    let secretary: Awaited<ReturnType<typeof loginAgent>> | undefined;
+
+    beforeAll(async () => {
+      const res = await agent.patch(`/api/clinics/${clinicId}`).send({ appointmentOnly: true });
+      expect(res.status).toBe(200);
+      expect(res.body.appointmentOnly).toBe(true);
+      secretary = await loginAgent(app, 'SECRETARY', clinicId);
+    });
+
+    afterAll(async () => {
+      await agent.patch(`/api/clinics/${clinicId}`).send({ appointmentOnly: false });
+      if (secretary) await secretary.cleanup();
+    });
+
+    it('refuses a walk-in and offers the nearest free times instead', async () => {
+      const res = await agent.post('/api/appointments/walk-in').send({ clinicId, patientId });
+      expect(res.status).toBe(409);
+      expect(res.body.error).toContain('by appointment only');
+      expect(res.body.details.appointmentOnly).toBe(true);
+      expect(Array.isArray(res.body.details.suggestions)).toBe(true);
+    });
+
+    it('tells the Secretary that only the Doctor can accept a walk-in here', async () => {
+      const res = await secretary!.agent.post('/api/appointments/walk-in').send({ clinicId, patientId });
+      expect(res.status).toBe(409);
+      expect(res.body.error).toContain('Only the Doctor');
+    });
+
+    it('does not let the Secretary override', async () => {
+      const res = await secretary!.agent
+        .post('/api/appointments/walk-in')
+        .send({ clinicId, patientId, overrideReason: 'Patient came from far away' });
+      expect(res.status).toBe(403);
+    });
+
+    it('lets the Doctor override with a reason, kept in the history and the audit log', async () => {
+      const res = await agent
+        .post('/api/appointments/walk-in')
+        .send({ clinicId, patientId, overrideReason: 'Sudden eye pain' });
+      expect(res.status).toBe(201);
+      expect(res.body.walkIn).toBe(true);
+      expect(res.body.walkInApprovedAt).not.toBeNull();
+
+      const history = await agent.get(`/api/appointments/${res.body.id}/history`);
+      const override = history.body.items.find((e: { action: string }) => e.action === 'WALK_IN_OVERRIDE');
+      expect(override).toMatchObject({ reason: 'Sudden eye pain' });
+
+      const entry = await waitForAudit({ action: AuditActions.APPOINTMENT_WALK_IN_OVERRIDE, resourceId: res.body.id });
+      expect(JSON.stringify(entry.metadata)).not.toContain('Sudden eye pain');
+      await agent.delete(`/api/appointments/${res.body.id}`).send({ reason: 'cleanup' });
+    });
   });
 
   it('deactivates a clinic and hides it from the default list', async () => {

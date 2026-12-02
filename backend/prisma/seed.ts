@@ -37,6 +37,7 @@ const CLINICS = [
     id: 'seed-clinic-happy-eyes',
     name: 'Happy Eyes',
     address: 'Doña Soledad Ave, Parañaque',
+    appointmentOnly: true,
     hours: [
       { dayOfWeek: 5, openTime: '13:00', closeTime: '16:00' },
       { dayOfWeek: 6, openTime: '13:00', closeTime: '16:00' },
@@ -64,7 +65,7 @@ async function main() {
   for (const { hours, ...clinic } of CLINICS) {
     await prisma.clinic.upsert({
       where: { id: clinic.id },
-      update: { name: clinic.name, address: clinic.address },
+      update: { name: clinic.name, address: clinic.address, appointmentOnly: clinic.appointmentOnly ?? false },
       create: { ...clinic, timezone: 'Asia/Manila' },
     });
     await prisma.clinicSchedule.deleteMany({ where: { clinicId: clinic.id } });

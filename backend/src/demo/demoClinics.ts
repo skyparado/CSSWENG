@@ -1,7 +1,7 @@
 import type { ClinicKey } from './demoData.js';
 
 /** Dr. Pacio's three clinics as the demo data creates them (same ids as the dev seed). */
-export const CLINICS: Record<ClinicKey, { id: string; name: string; address: string; phone: string; hours: Array<{ dayOfWeek: number; openTime: string; closeTime: string }> }> = {
+export const CLINICS: Record<ClinicKey, { id: string; name: string; address: string; phone: string; appointmentOnly?: boolean; hours: Array<{ dayOfWeek: number; openTime: string; closeTime: string }> }> = {
   uerm: {
     id: 'seed-clinic-uerm',
     name: 'UERM',
@@ -24,6 +24,7 @@ export const CLINICS: Record<ClinicKey, { id: string; name: string; address: str
     name: 'Happy Eyes',
     address: 'Doña Soledad Ave, Parañaque',
     phone: '(02) 8555-0300',
+    appointmentOnly: true,
     hours: [
       { dayOfWeek: 5, openTime: '13:00', closeTime: '16:00' },
       { dayOfWeek: 6, openTime: '13:00', closeTime: '16:00' },

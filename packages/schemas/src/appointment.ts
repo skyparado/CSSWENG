@@ -71,5 +71,7 @@ export const walkInCreateSchema = z.object({
   clinicId: idSchema,
   patientId: idSchema,
   reason: z.string().max(500).optional(),
+  /** Doctor only: why a walk-in is accepted at an appointment-only clinic (SDD 5.1). */
+  overrideReason: z.string().trim().min(3).max(500).optional(),
 });
 export type WalkInCreate = z.infer<typeof walkInCreateSchema>;

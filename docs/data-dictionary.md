@@ -333,6 +333,7 @@ Staff account. Only the Doctor can approve, change, revoke accounts and the clin
 | email | String | No |  |  |  |
 | timezone | String | Yes |  | default "Asia/Manila" |  |
 | isActive | Boolean | Yes |  | default true |  |
+| appointmentOnly | Boolean | Yes |  | default false | Walk-ins are refused here unless the Doctor overrides with a reason (SDD 5.1). |
 | createdAt | DateTime | Yes |  | default now() |  |
 | updatedAt | DateTime | Yes |  |  |  |
 
@@ -376,7 +377,7 @@ Append-only history of an appointment: the original booking is kept when it is r
 |---|---|---|---|---|---|
 | id | String | Yes |  | PK, default cuid() |  |
 | appointmentId | String | Yes |  | FK to Appointment (onDelete Cascade) |  |
-| action | AppointmentAction | Yes |  |  | Values: BOOKED, RESCHEDULED, CANCELLED, STATUS_CHANGED, WALK_IN_APPROVED. |
+| action | AppointmentAction | Yes |  |  | Values: BOOKED, RESCHEDULED, CANCELLED, STATUS_CHANGED, WALK_IN_APPROVED, WALK_IN_OVERRIDE. |
 | startsAt | DateTime | Yes |  |  | the time slot after this event |
 | endsAt | DateTime | Yes |  |  |  |
 | status | AppointmentStatus | Yes |  |  | Values: SCHEDULED, CONFIRMED, CANCELLED, COMPLETED, NO_SHOW. |
@@ -782,7 +783,7 @@ A clinical lookup list the Doctor maintains herself, without a release (SRS 4.2)
 | UserRole | DOCTOR, SECRETARY |
 | UserStatus | PENDING, ACTIVE, LOCKED, REVOKED, REJECTED |
 | AppointmentStatus | SCHEDULED, CONFIRMED, CANCELLED, COMPLETED, NO_SHOW |
-| AppointmentAction | BOOKED, RESCHEDULED, CANCELLED, STATUS_CHANGED, WALK_IN_APPROVED |
+| AppointmentAction | BOOKED, RESCHEDULED, CANCELLED, STATUS_CHANGED, WALK_IN_APPROVED, WALK_IN_OVERRIDE |
 | DocumentType | PRESCRIPTION, MEDICAL_CERTIFICATE |
 | DocumentRequestStatus | REQUESTED // logged by staff; the Doctor has not prepared it yet, PENDING, GENERATING, READY, FAILED |
 | DocumentRequestChannel | PHONE, IN_PERSON, EMAIL |

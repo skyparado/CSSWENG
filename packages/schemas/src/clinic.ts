@@ -10,6 +10,7 @@ export const clinicCreateSchema = z.object({
   email: z.string().email().max(200).optional(),
   timezone: z.string().max(64).default('Asia/Manila'),
   isActive: z.boolean().default(true),
+  appointmentOnly: z.boolean().default(false),
 });
 export type ClinicCreate = z.infer<typeof clinicCreateSchema>;
 
