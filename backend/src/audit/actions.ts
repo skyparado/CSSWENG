@@ -76,6 +76,13 @@ export const AuditActions = {
   // Demo doctor and secretary (src/demo/provisionAccounts.ts)
   DEMO_ACCOUNT_PROVISIONED: 'DEMO_ACCOUNT_PROVISIONED',
 
+  // Documents (SDD 5.2 and US-03: requests, preparation, signing, revision and delivery)
+  DOCUMENT_REQUESTED: 'DOCUMENT_REQUESTED',
+  DOCUMENT_PREPARED: 'DOCUMENT_PREPARED',
+  DOCUMENT_SIGNED: 'DOCUMENT_SIGNED',
+  DOCUMENT_REVISED: 'DOCUMENT_REVISED',
+  DOCUMENT_DELIVERED: 'DOCUMENT_DELIVERED',
+
   // Reports (SDD 5.2: every view and export is audited)
   REPORT_VIEWED: 'REPORT_VIEWED',
   REPORT_EXPORT_REQUESTED: 'REPORT_EXPORT_REQUESTED',

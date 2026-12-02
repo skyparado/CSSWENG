@@ -28,6 +28,8 @@ import { renderHtmlToPdf } from './pdf.service.js';
 import { requireAuth, requireDoctor } from '../auth/middleware.js';
 import { assertClinicAccess, clinicForRead, clinicForWrite, currentUser } from '../auth/guards.js';
 import { toPatientRef } from '../patients/patient.mapper.js';
+import { recordEvent } from '../audit/record.js';
+import { AuditActions } from '../audit/actions.js';
 
 export const documentsRouter = Router();
 
@@ -56,7 +58,21 @@ documentsRouter.post(
   asyncHandler(async (req, res) => {
     const input = req.body as DocumentRequestCreate;
     input.clinicId = clinicForWrite(req, input.clinicId);
-    res.status(201).json(await createDocument(input, currentUser(req).userId));
+    const result = await createDocument(input, currentUser(req).userId);
+    // SDD 5.2: a new version of a signed document is a revision; anything else is a preparation.
+    recordEvent(req, res, {
+      action: input.previousVersionId ? AuditActions.DOCUMENT_REVISED : AuditActions.DOCUMENT_PREPARED,
+      resourceType: 'Document',
+      resourceId: result.document.id,
+      metadata: {
+        patientId: input.patientId,
+        type: input.type,
+        version: result.document.version,
+        requestId: result.request.id,
+        ...(input.previousVersionId ? { previousVersionId: input.previousVersionId } : {}),
+      },
+    });
+    res.status(201).json(result);
   }),
 );
 
@@ -73,6 +89,13 @@ documentsRouter.post(
         status: 'REQUESTED',
         requestedById: currentUser(req).userId,
       },
+    });
+    // US-03: requesting a document is audited. The notes may be clinical, so they stay in the record.
+    recordEvent(req, res, {
+      action: AuditActions.DOCUMENT_REQUESTED,
+      resourceType: 'DocumentRequest',
+      resourceId: request.id,
+      metadata: { patientId: request.patientId, type: request.type, requestedVia: request.requestedVia },
     });
     res.status(201).json(request);
   }),
@@ -184,7 +207,14 @@ documentsRouter.post(
   validate(documentSignSchema),
   asyncHandler(async (req, res) => {
     await loadDocument(req);
-    res.json(await signDocument(req.params.id, currentUser(req).userId, req.body.password));
+    const signed = await signDocument(req.params.id, currentUser(req).userId, req.body.password);
+    recordEvent(req, res, {
+      action: AuditActions.DOCUMENT_SIGNED,
+      resourceType: 'Document',
+      resourceId: signed.id,
+      metadata: { patientId: signed.patientId, type: signed.type, version: signed.version },
+    });
+    res.json(signed);
   }),
 );
 
@@ -199,8 +229,16 @@ documentsRouter.post(
   validate(documentSendSchema),
   asyncHandler(async (req, res) => {
     const { via, email } = req.body as DocumentSend;
-    await loadDocument(req);
-    res.json(await sendDocument(req.params.id, currentUser(req).userId, via, email));
+    const document = await loadDocument(req);
+    const sent = await sendDocument(req.params.id, currentUser(req).userId, via, email);
+    // US-03: delivering a document is audited, with the channel. The address is kept on the document row.
+    recordEvent(req, res, {
+      action: AuditActions.DOCUMENT_DELIVERED,
+      resourceType: 'Document',
+      resourceId: document.id,
+      metadata: { patientId: document.patientId, type: document.type, version: document.version, via },
+    });
+    res.json(sent);
   }),
 );
 
