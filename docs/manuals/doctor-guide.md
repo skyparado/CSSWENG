@@ -89,7 +89,7 @@ The change history at the bottom shows every version with who published it and w
 
 **Clinical Images** on a patient holds photographs and outside reports. JPEG, PNG and PDF are accepted, up to 20 MB each.
 
-**Draw** opens a photograph for annotation. You can use a pen, arrows, circles and text labels, choose colours and sizes, and zoom in. On an iPad an Apple Pencil works, and a hand resting on the screen is ignored.
+**Draw** opens a photograph for annotation. You can use a pen, arrows, circles and text labels, choose colors and sizes, and zoom in. On an iPad an Apple Pencil works, and a hand resting on the screen is ignored.
 
 **Save as new layer** stores the drawing. The photograph is never changed. Each save is a new version, so an earlier drawing can be reopened and compared, and correcting a mark loses nothing.
 
@@ -109,13 +109,21 @@ Allergies are recorded with the reaction and its severity, and are shown promine
 
 ### 7.1 Safety alerts
 
-When you save a medicine, the system checks it against the patient's allergies, their current medicines and an approved reference list, and warns about allergy conflicts, duplicates and interactions.
+When you save a medicine, the system checks it against the patient's allergies and their current medicines, using the clinic's own medicine list, and warns about allergy conflicts and duplicates. It does not check for drug interactions between medicines; that needs a licensed interaction service the practice does not subscribe to, so keep doing that check yourself.
 
 You must acknowledge an alert before the medicine is saved. What you acknowledged is stored with that version of the record.
 
 ### 7.2 Medicines the patient reports
 
 Medicines a patient reports at intake, including those from other doctors and over-the-counter products, arrive in a review queue rather than going straight into the chart. For each one you decide whether to add it, ignore it, or record it as already known.
+
+### 7.3 The medication card
+
+**Print medication card** gives the patient a one-page card listing their current medicines and their allergies, under the clinic letterhead. Medicines on hold are marked; stopped medicines and removed allergies are left off.
+
+The card opens as a PDF in a new tab, ready to print. It is not signed by the system, so there is a blank line at the bottom for you or the Secretary to sign by hand when you hand it over. Each print is recorded in the audit log.
+
+The card shows what is on record the moment you print it. It is not stored and not updated afterwards, so print a fresh one when the medicines change.
 
 ## 8. Documents
 
@@ -133,9 +141,15 @@ Only you can create a follow-up task or change its plan. The Secretary works the
 
 A task shows as due, overdue, booked or completed. Filter by clinic, reason, priority or task type. Only you can search by clinical reason.
 
-Booking an appointment for a task moves it to booked, and completing that appointment closes it. Laboratory and procedure tasks stay open until the result is recorded.
+Booking an appointment for a task moves it to booked, and completing that appointment closes it. Laboratory and procedure tasks stay open until someone records that they were done. Either you or the Secretary can record that, for instance when the patient brings the result in, but only you enter the result itself.
 
-### 9.1 Reminders
+### 9.1 Tasks that repeat
+
+A check-up, laboratory test, injection or procedure can carry a repeat interval in days. Set it when you create the task, in **Repeat every**.
+
+When a task with an interval is marked done, the system creates the next one of the same kind by itself, counted from the day it was completed. A patient on monthly injections therefore stays on the list without you setting each one. Leave the field empty for a one-off task, and note that a follow-up consultation cannot repeat.
+
+### 9.2 Reminders
 
 A patient only receives an SMS or email reminder if consent for that channel is recorded. Without consent the reminder button is disabled and the reason is shown.
 
@@ -146,6 +160,12 @@ Every contact attempt is logged with its outcome. After the configured number of
 **Appointments** shows the calendar for the active clinic, by week or by day. Book by choosing the patient, the date and an available time. Times are offered only within the clinic's operating hours and when you are at that clinic.
 
 A walk-in can be booked outside the schedule. A walk-in booked by the Secretary waits for your approval; you approve it from the Selected Appointment panel.
+
+### 10.1 Clinics that are by appointment only
+
+**Appointment only** at the top of the calendar marks the active clinic as not taking walk-ins. Happy Eyes is set this way; UERM and Clinica Tamesis are not. You can change it per clinic at any time.
+
+At such a clinic a walk-in is refused and the nearest free times are offered instead. The Secretary cannot get past this. You can: choose **+ Walk-in**, give a reason, and the patient is booked straight away. The reason is kept in the appointment history, and the audit log records that you accepted the walk-in.
 
 ## 11. Reports
 
@@ -189,3 +209,4 @@ Entries cannot be edited or deleted, by anyone, including you. The database itse
 | A password is refused | The message names the rule. Length, letter, number, symbol, your own name, a breached password, or one of your last five. |
 | A patient search finds nothing | Search matches whole values, not parts. Try the full name or the patient number. |
 | "Only the Doctor can..." | You are signed in as the Secretary. |
+| A walk-in is refused as "by appointment only" | That clinic does not take walk-ins. Book an offered time, or give a reason to accept the walk-in anyway. |

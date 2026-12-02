@@ -59,13 +59,15 @@ To book: choose the patient, the date, then one of the offered times. Only times
 
 If a booking is refused, the screen offers the nearest free times.
 
-**Reschedule** and **Cancel Appointment** are in the Selected Appointment panel. Cancelling asks for a reason. The original booking is kept in the history; it is not erased.
+**Reschedule** and **Cancel Appointment** are in the Selected Appointment panel. Canceling asks for a reason. The original booking is kept in the history; it is not erased.
 
 ### 4.1 Walk-ins
 
 A walk-in can be booked outside the schedule, for a patient who arrives without an appointment.
 
 A walk-in you book waits for the Doctor's approval and shows as awaiting approval until she approves it. This is expected, not an error.
+
+Some clinics do not take walk-ins at all. Happy Eyes is one of them. There the booking is refused and the screen offers the nearest free times instead; book one of those. Only the Doctor can accept a walk-in at such a clinic, and she has to give a reason, so ask her rather than trying again.
 
 ## 5. Follow-ups and contacting patients
 
@@ -91,7 +93,9 @@ If the patient declines, record it as a decline with a note. That closes the tas
 
 **Book** opens the calendar with the patient already filled in. Once booked, the task shows as booked. When the appointment is completed the task closes by itself.
 
-Laboratory and procedure tasks stay open until the result is recorded.
+A laboratory test or procedure stays open until someone records that it was done. You can record that, for instance when the patient brings the result in. Entering the result itself is the Doctor's.
+
+Some tasks repeat. When the Doctor gives a check-up, laboratory test, injection or procedure a repeat interval, closing one makes the next appear by itself, due a set number of days later. A patient on monthly injections keeps coming back onto your list without anyone adding the task again.
 
 ## 6. Patient intake on the tablet
 
@@ -136,6 +140,7 @@ These are deliberate, not faults. If you need something here, ask the Doctor.
 | The clinical reason on a follow-up task | Part of the consultation note. You see the patient, the due date and the contact history. |
 | Creating or editing a follow-up task, or setting a due date | The Doctor decides the clinical plan. You work the list. |
 | Approving a walk-in | The Doctor approves. |
+| Accepting a walk-in at a clinic that is by appointment only | The Doctor accepts it with a reason. Book an offered time instead. |
 | Creating or signing a document | The Doctor signs. You can send and print. |
 | User Accounts, Examination List, Audit Log | Doctor only. |
 | Clinics other than the ones assigned to you | Change your active clinic if you work at more than one. |
@@ -150,6 +155,7 @@ These are deliberate, not faults. If you need something here, ask the Doctor.
 | A patient search finds nothing | Search matches whole values, not parts. Try the patient number or the full mobile number. |
 | The time you want is not offered | The clinic is closed then, or the Doctor is at another clinic. |
 | The reminder button is disabled | The patient has not agreed to that channel. |
+| A walk-in is refused as "by appointment only" | That clinic does not take walk-ins. Book one of the offered times, or ask the Doctor. |
 | The tablet says "Please see the secretary" | Check ID, then resolve the match in Recent sessions. See section 6.1. |
 | "Only the Doctor can..." | That screen is reserved. See section 9. |
 | A patient is not in your list | They may be registered at another clinic. Change your active clinic. |
