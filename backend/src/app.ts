@@ -49,9 +49,9 @@ const webDir = fileURLToPath(new URL('../../frontend/dist', import.meta.url));
 export function createApp(): Express {
   const app = express();
 
-  // Trust the first proxy so Secure cookies and X-Forwarded-* headers work
-  // behind a reverse proxy. Harmless in local dev.
-  app.set('trust proxy', 1);
+  // Trust TRUST_PROXY_HOPS proxies (default 1) so Secure cookies, req.ip and
+  // the per-IP rate limits see the visitor behind the platform's proxies.
+  app.set('trust proxy', env.TRUST_PROXY_HOPS);
 
   // Secure HTTP headers. blob: lets S14/S15 show PDF previews and the
   // signature image fetched by the SPA.

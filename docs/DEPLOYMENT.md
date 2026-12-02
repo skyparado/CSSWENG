@@ -36,6 +36,7 @@ Service `clinic-emr` > Environment. Generate each key once, keep a copy somewher
 | `S3_*`, `BACKUP_S3_*` | From the storage provider. Use two buckets: documents and backups. |
 | `SMTP_URL`, `EMAIL_FROM` | From the SMTP account (section 5). |
 | `CORS_ORIGIN`, `PUBLIC_BASE_URL` | The site URL, no trailing slash. |
+| `TRUST_PROXY_HOPS` | How many proxies sit in front of the app (default `1`). Decides which address the sign-in rate limit counts. To find it: sign in as the Doctor from the clinic, open `/api/maintenance/client-ip`, find your own public address (shown at https://ifconfig.me) in `chain`, and set this to the `trustProxyHops` next to it. Then `seenAs` shows your address. Never set it higher than that number: a higher value lets a visitor fake their address. |
 | `DEMO_SEED` | `true` for the demo site. Remove it (or set `false`) for a real clinic. |
 | `DEMO_DOCTOR_*`, `DEMO_SECRETARY_*` | Temporary. Added by hand only to provision the two demo accounts. The passwords and emails are deleted once both accounts have signed in (DEV4-DEMO.md, "Render operator checklist"). Deleting them does not change the accounts. The two `_USERNAME` values may stay. Not in `render.yaml` on purpose. |
 

@@ -16,6 +16,7 @@ import { asyncHandler, validate } from '../http.js';
 import { requireAuth, requireDoctor } from '../auth/middleware.js';
 import { recordEvent } from '../audit/record.js';
 import { AuditActions } from '../audit/actions.js';
+import { rebindSessionPassword } from '../auth/sessionRefresh.js';
 import {
   approveUser,
   assignClinics,
@@ -266,6 +267,9 @@ usersRouter.post(
   validate(userResetPasswordSchema),
   asyncHandler(async (req, res) => {
     const user = await resetPassword(req.params.id, req.body.password);
+    // Resetting her own password must not sign the doctor out mid-flow; any
+    // other session on the old password (hers or the target's) ends.
+    if (req.params.id === req.session.user?.userId) await rebindSessionPassword(req);
     // Note what happened, never the password itself.
     recordEvent(req, res, {
       action: AuditActions.USER_PASSWORD_RESET,

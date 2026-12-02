@@ -20,6 +20,7 @@ import { changeOwnPassword } from '../users/users.service.js';
 import { recordEvent } from '../audit/record.js';
 import { AuditActions } from '../audit/actions.js';
 import { sessionCookieOptions } from './session.js';
+import { rebindSessionPassword } from './sessionRefresh.js';
 import { env } from '../env.js';
 
 export const authRouter = Router();
@@ -178,7 +179,8 @@ authRouter.post('/mfa', loginRateLimiter, validate(z.object({ code: z.string().r
   });
   if (!verified.count) throw expired();
   await regenerate(req);
-  req.session.user = { userId: user.id, role: user.role, mfaVerified: true, mfaBinding: bindAuthenticator(encrypted) };
+  req.session.user = { userId: user.id, role: user.role, mfaVerified: true, mfaBinding: bindAuthenticator(encrypted),
+    passwordBinding: bindPassword(user.passwordHash) };
   await persist(req);
   if (replacing) {
     recordEvent(req, res, { action: AuditActions.MFA_RESET, resourceType: 'User', resourceId: user.id,
@@ -261,6 +263,8 @@ authRouter.post(
     }
     const { currentPassword, newPassword } = req.body as ChangePassword;
     await changeOwnPassword(req.session.user.userId, currentPassword, newPassword);
+    // Keep this session; sessions elsewhere on the old password end.
+    await rebindSessionPassword(req);
     recordEvent(req, res, {
       action: AuditActions.USER_PASSWORD_CHANGED,
       resourceType: 'User',

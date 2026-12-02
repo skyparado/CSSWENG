@@ -182,3 +182,30 @@ describe('POST /api/users/:id/force-password-reset', () => {
     await secretary.cleanup();
   });
 });
+
+describe('a password change ends the other sessions (F8)', () => {
+  it('keeps the session that changed it and ends one signed in elsewhere', async () => {
+    const { username } = await newStaffAccount('Handed-Over-80');
+    const here = supertest.agent(app);
+    const elsewhere = supertest.agent(app);
+    await signInStaff(here, username, 'Handed-Over-80');
+    await signInStaff(elsewhere, username, 'Handed-Over-80');
+
+    await here.post('/api/auth/change-password')
+      .send({ currentPassword: 'Handed-Over-80', newPassword: 'Lantern-Quill-63' }).expect(204);
+
+    await here.get('/api/clinics').expect(200);
+    await elsewhere.get('/api/auth/me').expect(401);
+  });
+
+  it('ends the account\'s sessions when the doctor resets its password', async () => {
+    const { id, username } = await newStaffAccount('Handed-Over-81');
+    const target = supertest.agent(app);
+    await signInStaff(target, username, 'Handed-Over-81');
+    await target.get('/api/auth/me').expect(200);
+
+    await doctorAgent.agent.post(`/api/users/${id}/reset-password`).send({ password: 'Copper-Meadow-84' }).expect(200);
+
+    await target.get('/api/auth/me').expect(401);
+  });
+});

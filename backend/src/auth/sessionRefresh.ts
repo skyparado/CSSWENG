@@ -2,7 +2,7 @@ import type { Request, Response, NextFunction } from 'express';
 import { prisma } from '../prisma.js';
 import { isDevelopmentAccount } from './auth.service.js';
 import { HttpError } from '../http.js';
-import { bindAuthenticator } from './totp.js';
+import { bindAuthenticator, bindPassword } from './totp.js';
 
 /**
  * What an account with a pending forced password reset may still reach: set
@@ -48,14 +48,20 @@ export async function refreshSessionUser(
   try {
     const user = await prisma.user.findUnique({
       where: { id: sessionUser.userId },
-      select: { id: true, email: true, username: true, status: true, role: true, mustResetPassword: true, mfaSecretEnc: true },
+      select: { id: true, email: true, username: true, status: true, role: true, mustResetPassword: true, mfaSecretEnc: true, passwordHash: true },
     });
 
     // The session must belong to the authenticator enrolled now. A doctor's
     // authenticator reset clears it, which ends every session the old holder had.
     const authenticatorChanged = !user?.mfaSecretEnc || sessionUser.mfaBinding !== bindAuthenticator(user.mfaSecretEnc);
 
-    if (!sessionUser.mfaVerified || authenticatorChanged || !user || isDevelopmentAccount(user) || user.status !== 'ACTIVE' || user.role !== sessionUser.role) {
+    // A password change (own or by the doctor) ends every session signed in
+    // with the old password. The session that made the change is re-bound by
+    // the route. Sessions from before this check carry no binding and still
+    // expire on the idle timeout.
+    const passwordChanged = !!user && !!sessionUser.passwordBinding && sessionUser.passwordBinding !== bindPassword(user.passwordHash);
+
+    if (!sessionUser.mfaVerified || authenticatorChanged || passwordChanged || !user || isDevelopmentAccount(user) || user.status !== 'ACTIVE' || user.role !== sessionUser.role) {
       // Account is gone, no longer active, or the role was changed. Kill
       // the session before responding so the stale cookie is useless.
       req.session.destroy(() => undefined);
@@ -79,4 +85,18 @@ export async function refreshSessionUser(
   } catch (err) {
     next(err);
   }
+}
+
+/**
+ * After the signed-in account's own password changes, tie this session to the
+ * new password so it carries on, while every other session signed in with
+ * the old one ends on its next request.
+ */
+export async function rebindSessionPassword(req: Request): Promise<void> {
+  const sessionUser = req.session.user;
+  if (!sessionUser) return;
+  const user = await prisma.user.findUnique({ where: { id: sessionUser.userId }, select: { passwordHash: true } });
+  if (!user) return;
+  req.session.user = { ...sessionUser, passwordBinding: bindPassword(user.passwordHash) };
+  await new Promise<void>((ok, fail) => req.session.save(e => e ? fail(e) : ok()));
 }

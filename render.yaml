@@ -25,6 +25,10 @@ services:
         generateValue: true
       - key: CORS_ORIGIN # the public site URL, e.g. https://clinic-emr.onrender.com
         sync: false
+      # Proxies in front of the app (Render plus Cloudflare). Set from
+      # GET /api/maintenance/client-ip as the Doctor; see docs/DEPLOYMENT.md.
+      - key: TRUST_PROXY_HOPS
+        value: '1'
       - key: CLINIC_TIMEZONE
         value: Asia/Manila
       # Patient field encryption and blind-index keys (backend/src/lib/fieldCrypto.ts).
