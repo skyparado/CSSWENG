@@ -27,6 +27,9 @@ const SEVERITY_LABEL = { MILD: 'Mild', MODERATE: 'Moderate', SEVERE: 'Severe' } 
 
 type Filter = 'ALL' | MedicationStatus;
 
+/** The printable medication card (FR-5.6.13). Opens as a PDF in a new tab, to print and sign by hand. */
+export const medicationCardUrl = (patientId: string) => `/api/medications/card?patientId=${encodeURIComponent(patientId)}`;
+
 /** Patient id from "#/patients/<id>/medications". */
 export const patientIdFromMedicationsRoute = (route: string) => /^\/patients\/([^/?]+)\/medications/.exec(route)?.[1];
 
@@ -104,9 +107,14 @@ export default function Medications({ patientId }: { patientId: string }) {
             </span>
           </div>
         </div>
-        <button className="primary" onClick={() => setEditing('new')}>
-          + Add Medication
-        </button>
+        <div className="row">
+          <button onClick={() => window.open(medicationCardUrl(patientId), '_blank', 'noopener')}>
+            Print medication card
+          </button>
+          <button className="primary" onClick={() => setEditing('new')}>
+            + Add Medication
+          </button>
+        </div>
       </section>
 
       {allergies.data.items.length > 0 && (

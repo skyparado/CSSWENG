@@ -22,6 +22,7 @@ import { medicationReviewsRouter } from './medications/medicationReviews.routes.
 import { followUpsRouter } from './followups/followups.routes.js';
 import { outreachRouter } from './followups/outreach.routes.js';
 import { medicationsRouter } from './medications/medications.routes.js';
+import { medicationCardRouter } from './medications/medicationCard.routes.js';
 import { allergiesRouter } from './medications/allergies.routes.js';
 import { requireClinicAccess } from './auth/clinicScope.js';
 import { denyUnauthenticatedByDefault, requireAuth } from './auth/middleware.js';
@@ -141,6 +142,7 @@ export function createApp(): Express {
   app.use('/api/medication-reviews', medicationReviewsRouter);
   app.use('/api/follow-ups', requireClinicAccess, followUpsRouter);
   app.use('/api/outreach-logs', requireClinicAccess, outreachRouter);
+  app.use('/api/medications/card', medicationCardRouter);
   app.use('/api/medications', medicationsRouter);
   app.use('/api/allergies', allergiesRouter);
   // Management reports (S17): five read-only reports and background exports.
