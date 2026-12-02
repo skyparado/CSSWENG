@@ -25,7 +25,7 @@ import {
   requireRole,
 } from '../auth/guards.js';
 import { findActiveReminderConsent, latestReminderConsents } from '../consents/consents.service.js';
-import { FAILED_CONTACT_OUTCOMES } from '@clinic/schemas';
+import { FAILED_CONTACT_OUTCOMES, canRecur } from '@clinic/schemas';
 import { presentAttempt } from './outreach.service.js';
 import { channelAvailability } from '../reminders/gateway.js';
 import { enqueueReminder } from '../reminders/queue.js';
@@ -292,7 +292,7 @@ followUpsRouter.post(
       assertEncounterMatches(encounter, { patientId: body.patientId, clinicId });
     }
 
-    if (body.recallIntervalDays && body.taskType !== 'CHECK_UP') throw badRequest('Routine recalls require a check-up');
+    if (body.recallIntervalDays && !canRecur(body.taskType)) throw badRequest('A follow-up consultation does not repeat; set the interval on a check-up, lab test, injection or procedure');
     const followUp = await prisma.$transaction(async (tx) => {
       if (body.appointmentId) await checkLockedAppointment(tx, body.appointmentId, { patientId: body.patientId, clinicId });
       const task = await tx.followUp.create({
@@ -335,13 +335,13 @@ followUpsRouter.patch(
       dueDate?: string;
       priority?: FollowUp['priority'];
     };
-    if (patch.recallIntervalDays && (patch.taskType ?? existing.taskType) !== 'CHECK_UP') throw badRequest('Routine recalls require a check-up');
+    if (patch.recallIntervalDays && !canRecur(patch.taskType ?? existing.taskType)) throw badRequest('A follow-up consultation does not repeat; set the interval on a check-up, lab test, injection or procedure');
     const updated = await prisma.$transaction(async (tx) => {
       const task = await tx.followUp.update({
         where: { id: existing.id, status: existing.status },
         data: {
           taskType: patch.taskType,
-          recallIntervalDays: patch.taskType && patch.taskType !== 'CHECK_UP' ? null : patch.recallIntervalDays,
+          recallIntervalDays: patch.taskType && !canRecur(patch.taskType) ? null : patch.recallIntervalDays,
           reason: patch.reason,
           priority: patch.priority,
           dueDate: patch.dueDate ? toDateOnly(patch.dueDate) : undefined,

@@ -121,6 +121,22 @@ describe('live report filtering, authorization and workflow reconciliation', () 
     expect(rows[0]).toMatchObject({ status: 'OPEN', clinicId: a, dueDate: new Date('2020-01-17'), recallIntervalDays: 12 });
   });
 
+  it('repeats a monthly injection as another injection, timed from completion', async () => {
+    const parent = await prisma.followUp.create({ data: { ...task, taskType: 'INJECTION', status: 'COMPLETED',
+      recallIntervalDays: 30, completedAt: date, completedById: actor.userId, createdById: actor.userId } });
+    await evaluateRoutineRecalls();
+    const rows = await prisma.followUp.findMany({ where: { recallOfId: parent.id } });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ status: 'OPEN', taskType: 'INJECTION', dueDate: new Date('2020-02-04'), recallIntervalDays: 30 });
+  });
+
+  it('does not repeat a completed follow-up consultation', async () => {
+    const parent = await prisma.followUp.create({ data: { ...task, taskType: 'FOLLOW_UP', status: 'COMPLETED',
+      recallIntervalDays: 30, completedAt: date, completedById: actor.userId, createdById: actor.userId } });
+    await evaluateRoutineRecalls();
+    expect(await prisma.followUp.findMany({ where: { recallOfId: parent.id } })).toHaveLength(0);
+  });
+
   it.each(['CANCELLED', 'NO_SHOW'] as const)('reopens only unfinished tasks on %s and hides clinical text on secretary lists/detail', async (status) => {
     const appointment = await prisma.appointment.create({ data: { clinicId: a, patientId, startsAt: date, endsAt: date, status } });
     const data = { ...task, appointmentId: appointment.id, closureNote: 'private closure' };
