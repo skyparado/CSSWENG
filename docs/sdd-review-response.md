@@ -1,6 +1,8 @@
 # SDD Review List: Response
 
-Checked against the code on main at commit 0b48417 (Nov 27, 2026). Every "Built" row
+Checked against the code on main, re-verified Dec 2, 2026 after the SDD was updated.
+Four rows in the first version of this file were wrong and are corrected here; the
+corrections are listed at the end. Every "Built" row
 below names the file that proves it, so the claim can be re-checked rather than taken
 on trust.
 
@@ -32,7 +34,7 @@ Four outcomes are used:
 | M1 No document.requested audit event | Open | No `DOCUMENT_*` actions exist in `audit/actions.ts`. Either add the event or record the gap. |
 | M2 Prescription alerts: duplicates and interactions | Partly built | Allergy conflict and duplicate checks exist. There is no drug-to-drug interaction check. |
 | M3 Prescription template missing pad fields | Document, client | License number, S2, PTR and the rest. Needs Dr. Pacio to confirm. |
-| M4 Secretary can see the task reason | **Open, privacy** | `FollowUps.tsx` renders the reason for every role; only the filter is doctor-gated, and the server does not strip it. See Review B H6. |
+| M4 Secretary can see the task reason | Built | Fixed. `present()` in `followups.routes.ts` strips the reason, closure note and recall rule for a non-Doctor, and a reason search is refused for the Secretary. Covered by five tests. |
 | M5 Follow-up list clinic default and audit events | Built | Clinic scoping is enforced server-side and the named audit events exist. Update 5.5. |
 | M6 Who closes lab and procedure tasks | Document | State that the Doctor records completion. |
 | M7 Vital-sign trends with no module recording vitals | Open | No vitals anywhere. Cut from 5.6 or add to scope. |
@@ -61,11 +63,11 @@ supplies.
 | H3 US-__ cells and Table 9-1 WAITING rows | Document | Fill with the problem and objective mapping the reviewer suggests, and replace the WAITING remarks. |
 | H4 Vitals, active conditions, medication card out of scope | Mixed | Active Problems is built (`PatientChart.tsx`, `Problem` model), so add it to 1.2 and Table 7-1. Vitals and the printable card are not built; cut them. |
 | H5 Follow-up list defaults to the active clinic | Built | Enforced server-side, not just offered as a filter. Reword FR-5.5.4. |
-| H6 Secretary must not see the clinical reason | **Open, privacy** | Same defect as Review A M4. The reason reaches the Secretary's browser. This is the one item here that is a bug, not a wording problem. |
+| H6 Secretary must not see the clinical reason | Built | Fixed server-side, same as Review A M4. Add FR-5.5.10 to record it. |
 | H7 Intake duplicate check and "Please see the secretary" | Built | The tablet receives only that message and no record data. Matches the suggested fix exactly. |
 | H8 Doctor or Secretary may start an intake session | Built | `requireRole('SECRETARY', 'DOCTOR')` on the start route. Update 5.8.1, Table 7-1 and UC-20. |
-| M1 Recurring recall tasks | Open | Recall is a label only; nothing generates tasks. Deferral needs to be written down. |
-| M2 Audit events for follow-ups and medications | Built | Named events exist for status changes, medications and alert acknowledgements. |
+| M1 Recurring recall tasks | Partly built | `followups/recall.ts` regenerates the next check-up from a completed one that carries a recall interval. Recurring procedure tasks are explicitly refused, so that part still needs a written deferral. |
+| M2 Audit events for follow-ups and medications | Partly built | Only `FOLLOW_UP_STATUS_CHANGED`, `MEDICATION_SAFETY_ALERTS_ACKNOWLEDGED`, `MEDICATION_LIST_REVIEWED` and `CONSENT_WITHDRAWN` are actually written. `FOLLOW_UP_CREATED`, `OUTREACH_RECORDED`, `REMINDER_REQUESTED`, `MEDICATION_CREATED`, `MEDICATION_UPDATED`, `ALLERGY_UPDATED`, `REPORTED_MEDICINE_DECIDED` and `MEDICATION_REFERENCE_APPROVED` are defined but never written; those requests are captured only by the generic `HTTP_REQUEST` entry, which has no before and after values. |
 | M3 Tables 5-5 and 5-6 and a sequence diagram each | Partly | Mau's draft supplies the IPO tables. The two diagrams are still missing. |
 | M4 Name the drug reference in Table 3-2 | Partly | `MedicationReference` is real and versioned, 50 drugs in 11 classes. It still needs a name in Table 3-2 and Dr. Pacio's approval. |
 | M5 Comparison duplicated between 5.4 and 5.6 | Document | Keep comparison in 5.4 and link from 5.6. |
@@ -77,18 +79,39 @@ supplies.
 
 ---
 
-## Two claims in Mau's 5.5 and 5.6 draft that the code does not support
+## Corrections to the first version of this file
 
-Do not paste these as written.
+Four rows above were wrong. The code was checked again on Dec 2.
 
-1. **FR-5.6.14 medication review per visit** is marked "Built, pending client approval".
-   There is no `MEDICATION_LIST_REVIEWED` audit action and no review field anywhere. It
-   is not built.
-2. **The 7.4 paragraph** describes a working Patient Rights Requests screen: how requests
-   are recorded, who completes them, and three audit actions. None of it exists. The
-   Phase 3 plan still lists patient rights requests as a missing feature.
+1. **FR-5.6.14 medication review per visit.** The first version said it was not built.
+   It is. `MEDICATION_LIST_REVIEWED` is written, the `MedicationReview` model exists with
+   the reviewer, the time and the active-medicine count, and there are routes, tests and
+   an audit-screen entry. Mau's draft was right.
+2. **Section 7.4 patient rights requests.** The first version said none of it exists. It
+   all does: the `PatientRightsRequest` model with its three enums, the three audit
+   actions `RIGHTS_REQUEST_RECORDED`, `_COMPLETED` and `_DENIED`, `rights.routes.ts` with
+   route and integration tests, and `RightsRequests.tsx`. Mau's draft was right.
+3. **Review B M2 audit events.** Marked Built; it is partly built. See the row above.
+4. **Review B M1 recurring recalls.** Marked Open; check-up recalls are built. See the
+   row above.
 
----
+## Three places where the SDD now claims more than the code does
+
+The reviewer's suggested fixes were written into Chapters 4 and 5, but three of them were
+never implemented. The document now overstates the system.
+
+1. **Appointment-only clinics.** 5.1.1 and Table 5-1 describe an appointment-only setting
+   per clinic, a refused walk-in and an audited Doctor override. `Clinic` has no such
+   field and there is no override anywhere in the code.
+2. **Drug-to-drug interaction alerts.** 5.2.1 and Table 5-2 say prescriptions are checked
+   for interactions using an approved reference. `medicationSafety.ts` checks allergy
+   conflicts and duplicates only, and Table 3-2 names no interaction source.
+3. **The `document.requested` audit event.** 5.2.1 and Table 5-2 name it. The
+   `DocumentRequest` record is real, but `audit/actions.ts` has no `DOCUMENT_*` action, so
+   the request leaves only the generic request-level entry.
+
+Each needs either a build decision or a written deferral in Chapter 9. The options are set
+out in `docs/sdd/review-remaining-edits.md`.
 
 ## Summary
 
