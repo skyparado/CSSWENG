@@ -10,7 +10,10 @@ export async function signInStaff(agent: ReturnType<typeof request.agent>, usern
   const challenge = await agent.post('/api/auth/login').send({ username, password }).expect(202);
   const user = await prisma.user.findUniqueOrThrow({ where: { username } });
   const key = challenge.body.setupKey ?? decrypt(user.mfaSecretEnc!);
-  const step = Math.max(Math.floor(Date.now() / 30000) - 1, (user.mfaLastStep ?? 0) + 1);
+  // Start at the current 30-second step, not the previous one: the server
+  // accepts one step either side, so a code from the previous step was refused
+  // whenever a step boundary passed before it was checked (a random 401).
+  const step = Math.max(Math.floor(Date.now() / 30000), (user.mfaLastStep ?? 0) + 1);
   if (step > Math.floor(Date.now() / 30000) + 1) await new Promise(r => setTimeout(r, (step - 1) * 30000 - Date.now() + 50));
   return agent.post('/api/auth/mfa').send({ code: authenticatorCode(key, step) }).expect(200);
 }
