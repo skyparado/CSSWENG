@@ -164,7 +164,7 @@ export type AuditListQuery = {
  * Build the Prisma where clause shared by the list and the export endpoints,
  * so a CSV or PDF always covers exactly the rows the screen was showing.
  */
-function buildAuditWhere(query: AuditListQuery) {
+async function buildAuditWhere(query: AuditListQuery) {
   const {
     userId,
     action,
@@ -187,6 +187,17 @@ function buildAuditWhere(query: AuditListQuery) {
         { action: { not: AuditActions.HTTP_REQUEST } }
       : {};
 
+  // Many entries store only the user id (refusals, clinic changes, sign-out),
+  // so a search for a person also matches the ids of accounts whose email or
+  // username contains the text.
+  const matchingAccounts = q
+    ? await prisma.user.findMany({
+        where: { OR: [{ email: { contains: q, mode: 'insensitive' } }, { username: { contains: q, mode: 'insensitive' } }] },
+        select: { id: true },
+        take: 200,
+      })
+    : [];
+
   return {
     ...(userId ? { userId } : {}),
     ...actionFilter,
@@ -204,6 +215,7 @@ function buildAuditWhere(query: AuditListQuery) {
             { action: { contains: q, mode: 'insensitive' as const } },
             { path: { contains: q, mode: 'insensitive' as const } },
             { resourceId: { contains: q, mode: 'insensitive' as const } },
+            ...(matchingAccounts.length ? [{ userId: { in: matchingAccounts.map((a) => a.id) } }] : []),
           ],
         }
       : {}),
@@ -218,9 +230,20 @@ function buildAuditWhere(query: AuditListQuery) {
   };
 }
 
+/**
+ * The account behind each entry that recorded a user id but no email, looked
+ * up for display only. The stored entry, and so its hash, is never changed.
+ */
+async function accountsFor(rows: Array<{ userId: string | null; userEmail: string | null }>) {
+  const ids = [...new Set(rows.filter((r) => r.userId && !r.userEmail).map((r) => r.userId!))];
+  if (!ids.length) return new Map<string, { username: string; email: string }>();
+  const users = await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, username: true, email: true } });
+  return new Map(users.map((u) => [u.id, { username: u.username, email: u.email }]));
+}
+
 export async function listAudit(query: AuditListQuery) {
   const { page, pageSize } = query;
-  const where = buildAuditWhere(query);
+  const where = await buildAuditWhere(query);
   const [items, total] = await Promise.all([
     prisma.auditLog.findMany({
       where,
@@ -230,7 +253,11 @@ export async function listAudit(query: AuditListQuery) {
     }),
     prisma.auditLog.count({ where }),
   ]);
-  return { items, total, page, pageSize };
+  const accounts = await accountsFor(items);
+  return {
+    items: items.map((item) => ({ ...item, account: item.userId ? accounts.get(item.userId) ?? null : null })),
+    total, page, pageSize,
+  };
 }
 
 /**
@@ -241,12 +268,12 @@ export async function listAudit(query: AuditListQuery) {
 export const EXPORT_ROW_CAP = 10000;
 
 export async function listAuditForExport(query: AuditListQuery): Promise<{
-  rows: Awaited<ReturnType<typeof prisma.auditLog.findMany>>;
+  rows: Array<Awaited<ReturnType<typeof prisma.auditLog.findMany>>[number] & { account: string | null }>;
   total: number;
   truncated: boolean;
 }> {
-  const where = buildAuditWhere(query);
-  const [rows, total] = await Promise.all([
+  const where = await buildAuditWhere(query);
+  const [found, total] = await Promise.all([
     prisma.auditLog.findMany({
       where,
       orderBy: { createdAt: 'asc' },
@@ -254,5 +281,7 @@ export async function listAuditForExport(query: AuditListQuery): Promise<{
     }),
     prisma.auditLog.count({ where }),
   ]);
+  const accounts = await accountsFor(found);
+  const rows = found.map((row) => ({ ...row, account: row.userId ? accounts.get(row.userId)?.email ?? null : null }));
   return { rows, total, truncated: total > rows.length };
 }

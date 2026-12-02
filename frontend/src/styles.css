@@ -370,12 +370,20 @@ tr.nowrap td { white-space: nowrap; }
 .dialog-actions { margin-top: 22px; }
 
 /* Audit filters */
+/* Header: title and description on the left, export and verify on the right.
+   When they wrap under the text, keep them clear of the filter card. */
+.audit-head { align-items: flex-end; row-gap: 12px; margin-bottom: 20px; }
+.audit-head p { margin-bottom: 0; }
 .audit-filters { margin-bottom: 16px; }
+/* Six filters: two even rows of three, then two columns, then one. A
+   free-flowing auto-fit grid left a lone "To" field on its own row. */
 .audit-filter-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 12px 14px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px 16px;
 }
+@media (max-width: 1000px) { .audit-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .audit-filter-grid { grid-template-columns: 1fr; } }
 .audit-filter-grid label { display: block; font-weight: 600; font-size: 13px; margin-bottom: 4px; }
 .audit-filter-footer { margin-top: 16px; gap: 12px; flex-wrap: wrap; }
 

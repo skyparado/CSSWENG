@@ -1,10 +1,18 @@
-import type { AuditLog } from '@prisma/client';
+import type { AuditLog as StoredAuditLog } from '@prisma/client';
+
+/**
+ * An entry as exported: the stored row, plus the account email looked up for
+ * entries that recorded only a user id. `account` is not part of the stored
+ * entry or its hash; it has its own column so the recorded values stay as-is.
+ */
+type AuditLog = StoredAuditLog & { account?: string | null };
 
 /** Columns in the exported CSV, in order. */
 const COLUMNS = [
   'createdAt',
   'action',
   'userEmail',
+  'account',
   'userRole',
   'resourceType',
   'resourceId',
@@ -21,6 +29,7 @@ const HEADINGS: Record<(typeof COLUMNS)[number], string> = {
   createdAt: 'Timestamp (UTC)',
   action: 'Action',
   userEmail: 'User',
+  account: 'Account (looked up)',
   userRole: 'Role',
   resourceType: 'Resource Type',
   resourceId: 'Resource ID',
@@ -98,9 +107,11 @@ export function toPdfHtml(rows: AuditLog[], meta: PdfExportMeta): string {
   const head = PDF_COLUMNS.map((c) => `<th>${escapeHtml(HEADINGS[c])}</th>`).join('');
   const body = rows
     .map((row) => {
-      const cells = PDF_COLUMNS.map(
-        (c) => `<td>${escapeHtml(cellValue(row, c))}</td>`,
-      ).join('');
+      const cells = PDF_COLUMNS.map((c) => {
+        // On paper the User column falls back to the looked-up account.
+        const value = c === 'userEmail' && !row.userEmail ? row.account ?? '' : cellValue(row, c);
+        return `<td>${escapeHtml(value)}</td>`;
+      }).join('');
       return `<tr>${cells}</tr>`;
     })
     .join('');

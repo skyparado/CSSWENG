@@ -112,7 +112,10 @@ authRouter.post(
     req.session.pendingMfa = { userId: user.id, role: user.role, passwordBinding: bindPassword(user.passwordHash),
       expiresAt: Date.now() + 5 * 60_000, enrollmentSecret: secret ? encrypt(secret) : undefined };
     await persist(req);
-    recordEvent(req, res, { action: AuditActions.MFA_CHALLENGE, resourceType: 'User', resourceId: user.id, statusCode: 202 });
+    // Not signed in yet, but the password matched this account: name it, so the
+    // audit trail shows whose sign-in is waiting for a code.
+    recordEvent(req, res, { action: AuditActions.MFA_CHALLENGE, resourceType: 'User', resourceId: user.id, statusCode: 202,
+      actor: { userId: user.id, userEmail: user.email, userRole: user.role } });
     res.set('Cache-Control', 'no-store').status(202).json({ mfaRequired: true, ...(secret ? { setupKey: secret } : {}),
       ...(!secret && env.DEMO_SELF_AUTHENTICATOR_RESET ? { canResetAuthenticator: true } : {}) });
   }),
