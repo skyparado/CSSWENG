@@ -136,7 +136,8 @@ label.check input { width: auto; }
 button.link { border: 0; background: none; padding: 4px 0; color: var(--navy); }
 .alert.duplicate { margin: 12px 0 20px; }
 .alert.duplicate .row + .row { margin-top: 8px; }
-.alert.allergy { color: var(--red); margin: 16px 0; }
+.alert.allergy { display: flex; gap: 10px; align-items: flex-start; color: var(--red); background: #fdecec; border-color: #f1b5b5; margin: 0 0 16px; line-height: 1.45; }
+.alert.allergy .alert-icon { flex: none; font-size: 18px; line-height: 1.2; }
 .notice { margin: 16px 0; }
 .patient-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-bottom: 16px; }
 .patient-head h1 { font-size: 26px; margin: 0; }
@@ -658,7 +659,7 @@ tr.nowrap td { white-space: nowrap; }
 
 /* S10 medications and allergies */
 .split-wide { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start; }
-.allergy { border-top: 1px solid var(--line); padding: 12px 0; }
+.allergy-item { border-top: 1px solid var(--line); padding: 12px 0; }
 .dialog.wide { width: min(720px, 94vw); max-height: 92vh; overflow-y: auto; }
 .alert-box.warn { border-color: #f3c58f; }
 .alert-box.warn h3 { color: var(--amber); }
@@ -701,12 +702,58 @@ fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; }
 }
 
 /* S09 clinical images and annotation */
-.image-upload { display: grid; gap: 4px; max-width: 520px; margin-bottom: 20px; }
+.image-context { display: flex; gap: 12px 20px; align-items: flex-end; flex-wrap: wrap; margin: 16px 0; padding: 16px 20px; }
+.image-context label { margin-top: 0; }
+.image-context select { max-width: 520px; }
+.image-context p { margin: 6px 0 0; }
+.image-add { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; margin-bottom: 24px; }
+.image-add h2 { font-size: 18px; margin: 0 0 4px; }
+.image-add-diagram { border-left: 1px solid var(--line); padding-left: 24px; }
+.image-add-diagram .eye-template-picker { margin: 12px 0 0; }
+.image-upload { display: grid; gap: 4px; }
+.image-upload p { margin: 0; }
+.image-upload .row { margin-top: 12px; }
+.image-list-head { margin: 8px 0; }
+.image-list-head h2 { margin: 0; }
 .image-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
-.image-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.image-row { display: grid; grid-template-columns: 112px minmax(0, 1fr) auto; align-items: center; gap: 12px 16px; padding: 14px 16px; }
 .image-row-main { min-width: 0; }
-.image-row-main p { margin: 2px 0 0; }
-.image-row-actions { flex-wrap: wrap; }
+.image-row-main p { margin: 4px 0 0; }
+.image-title { display: block; overflow-wrap: anywhere; }
+.image-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+.image-tags:empty { display: none; }
+.image-row-actions { flex-wrap: wrap; justify-content: flex-end; }
+.image-row-actions input { min-width: 180px; flex: 1; }
+.image-confirm { max-width: 340px; }
+.image-confirm p { margin: 0 0 8px; }
+.image-removed-link { margin: 16px 0 0; }
+.thumb { position: relative; width: 112px; height: 84px; border-radius: 8px; overflow: hidden; background: #f1f4f8; border: 1px solid var(--line); display: grid; place-items: center; }
+.thumb img, .thumb svg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.thumb-file span { font-weight: 700; color: var(--red); letter-spacing: 1px; }
+.annotate-head { flex-wrap: wrap; align-items: center; margin-bottom: 4px; }
+.annotate-head h1 { margin: 0; }
+.annotate-hint .unsaved { color: var(--amber); }
+.visit-images { list-style: none; margin: 0 0 4px; padding: 0; display: flex; gap: 12px; flex-wrap: wrap; }
+.visit-image { display: grid; gap: 6px; padding: 6px; border: 1px solid var(--line); background: #fff; color: inherit; font-weight: 600; width: 128px; text-align: left; }
+.visit-image span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 900px) {
+  .image-add { grid-template-columns: 1fr; }
+  .image-add-diagram { border-left: 0; border-top: 1px solid var(--line); padding: 16px 0 0; }
+}
+@media (max-width: 1100px) {
+  .image-row { grid-template-columns: 112px minmax(0, 1fr); }
+  .image-row-actions { grid-column: 1 / -1; justify-content: flex-start; }
+}
+@media (max-width: 600px) {
+  .image-row { grid-template-columns: 88px minmax(0, 1fr); }
+  .image-row .thumb { width: 88px; height: 66px; }
+}
+.eye-template-picker label { flex: 1 1 280px; margin: 0; }
+.eye-template-picker select { margin-top: 6px; }
+.image-add-diagram .eye-template-picker label { flex-basis: 100%; }
+@media (pointer: coarse) {
+  .image-row-actions button, .image-context select, .visit-image { min-height: 44px; }
+}
 
 .annotate-toolbar { display: flex; gap: 20px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 16px; }
 .annotate-toolbar button, .layer-strip button { touch-action: manipulation; }

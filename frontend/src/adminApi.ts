@@ -1,7 +1,7 @@
 // API calls for the doctor-only administration screens: user accounts (S18)
 // and the audit log (S19). Kept apart from api.ts so each module's client
 // lives next to its screens, same split as clinicalApi.ts.
-import { ApiError, notifyApiActivity } from './api';
+import { ApiError, apiFetch, notifyApiActivity } from './api';
 
 export type UserRole = 'DOCTOR' | 'SECRETARY';
 export type UserStatus = 'PENDING' | 'ACTIVE' | 'LOCKED' | 'REVOKED' | 'REJECTED';
@@ -84,7 +84,7 @@ const qs = (params: Record<string, QueryValue> | object) =>
   ).toString();
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const res = await fetch(path, {
+  const res = await apiFetch(path, {
     method,
     credentials: 'include',
     headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },

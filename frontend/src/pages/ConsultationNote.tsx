@@ -1,5 +1,6 @@
 import EyeTemplatePicker from '../EyeTemplatePicker';
-import { imagesPath } from '../imageApi';
+import ImageThumb from '../ImageThumb';
+import { IS_DRAWABLE, imageApi, imagesPath, type ClinicalImage } from '../imageApi';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { examFieldsFromRows, examFindingSchemaFor, type ComparisonResponse } from '@clinic/schemas';
 import { api, type ExamFieldRow } from '../api';
@@ -333,7 +334,6 @@ export default function ConsultationNote({
           <section className="card">
             <div className="row between">
               <h2>Objective · Examination Findings</h2>
-              <a href={`#${imagesPath(p.id, encounterId)}`}>Visit images</a>
               <a href={`#/patients/${p.id}/compare?current=${encounterId}`}>Compare with previous</a>
             </div>
             <table className="findings">
@@ -404,9 +404,10 @@ export default function ConsultationNote({
                 })}
               </tbody>
             </table>
-            {!locked && <EyeTemplatePicker patientId={p.id} visitId={encounterId} beforeOpen={flushBeforeLeaving} />}
             <p className="muted small">Values that changed from the previous visit are highlighted in red.</p>
           </section>
+
+          <VisitImages patientId={p.id} visitId={encounterId} locked={locked} beforeOpen={flushBeforeLeaving} />
 
           <section className="card">
             <h2>Assessment and Plan</h2>
@@ -450,7 +451,7 @@ export default function ConsultationNote({
             </span>
           ) : (
             <span className="muted" aria-live="polite">
-              Draft · {saveState.saving ? 'saving…' : saveState.at ? `saved automatically at ${saveState.at.toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' })}` : 'not saved yet'}
+              Draft · {saveState.saving ? 'saving…' : saveState.at ? `saved at ${saveState.at.toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' })}` : 'changes save automatically as you type'}
             </span>
           )}
           <div className="muted small footer-note" title={SIGNED_NOTE_HELP}>
@@ -702,6 +703,62 @@ function FollowUpCard({ patientId, clinicId, existing }: { patientId: string; cl
         </ul>
       )}
       <p className="muted small">The secretary will see this in the follow-up list for reminders.</p>
+    </section>
+  );
+}
+
+/**
+ * This visit's eye diagrams, photos and reports, shown in the note itself so a
+ * saved drawing is one tap away. Leaving for the drawing screen saves the
+ * draft first (beforeOpen).
+ */
+function VisitImages({ patientId, visitId, locked, beforeOpen }: { patientId: string; visitId: string; locked: boolean; beforeOpen: () => Promise<boolean> }) {
+  const [images, setImages] = useState<ClinicalImage[]>();
+  const [failure, setFailure] = useState<string>();
+  useEffect(() => {
+    let active = true;
+    imageApi.list(patientId, 'ACTIVE', visitId).then(
+      (res) => { if (active) setImages(res.items); },
+      (e: unknown) => { if (active) { setImages([]); setFailure(e instanceof Error ? e.message : String(e)); } },
+    );
+    return () => { active = false; };
+  }, [patientId, visitId]);
+
+  const open = async (image: ClinicalImage) => {
+    if (!IS_DRAWABLE(image.mimeType)) {
+      window.open(imageApi.contentUrl(image.id, { patientId, visitId }), '_blank', 'noopener,noreferrer');
+      return;
+    }
+    if (await beforeOpen()) go(imagesPath(patientId, visitId, image.id));
+  };
+
+  return (
+    <section className="card">
+      <div className="row between">
+        <h2>Eye Diagrams and Images</h2>
+        <a href={`#${imagesPath(patientId, visitId)}`} onClick={async (e) => { e.preventDefault(); if (await beforeOpen()) go(imagesPath(patientId, visitId)); }}>
+          {locked ? 'All images for this visit' : 'Upload or manage images'}
+        </a>
+      </div>
+      {failure && <p className="error">{failure}</p>}
+      {images === undefined ? (
+        <p className="muted">Loading images…</p>
+      ) : images.length === 0 ? (
+        <p className="muted">{locked ? 'No images were added to this visit.' : 'No drawings or images yet for this visit.'}</p>
+      ) : (
+        <ul className="visit-images">
+          {images.map((image) => (
+            <li key={image.id}>
+              <button type="button" className="visit-image" onClick={() => void open(image)}
+                aria-label={`Open ${image.caption || image.fileName}`}>
+                <ImageThumb image={image} patientId={patientId} />
+                <span className="small">{image.caption || image.fileName}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {!locked && <EyeTemplatePicker patientId={patientId} visitId={visitId} beforeOpen={beforeOpen} />}
     </section>
   );
 }

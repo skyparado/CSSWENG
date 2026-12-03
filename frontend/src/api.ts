@@ -378,9 +378,29 @@ export interface MedicationReview {
   reviewedBy: { fullName: string };
 }
 
+/** Shown when a request never reached the server (no Wi-Fi, server waking up, dropped upload). */
+export const NETWORK_ERROR =
+  'Could not reach the server. Check the internet connection and try again. If the site was idle, it can take up to a minute to wake up.';
+
+/**
+ * fetch, but a request that never gets an answer throws a sentence a person
+ * can act on. Browsers report that case as a bare "Failed to fetch" (Chrome,
+ * Android) or "Load failed" (Safari, iPad), which says nothing about what to do.
+ */
+export async function apiFetch(path: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(path, init);
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') throw err;
+    throw new Error(typeof navigator !== 'undefined' && navigator.onLine === false
+      ? 'This device is offline. Reconnect to the internet and try again.'
+      : NETWORK_ERROR);
+  }
+}
+
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const isBlob = body instanceof Blob;
-  const res = await fetch(path, {
+  const res = await apiFetch(path, {
     method,
     credentials: 'include',
     headers: body === undefined ? undefined : { 'Content-Type': isBlob ? body.type : 'application/json' },

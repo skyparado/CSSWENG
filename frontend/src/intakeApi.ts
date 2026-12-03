@@ -1,7 +1,7 @@
 // API calls for tablet intake (S16). Split in two because the two surfaces
 // are different trust levels: the staff calls need a session cookie, the
 // tablet calls are authenticated only by the token in the URL.
-import { ApiError, notifyApiActivity } from './api';
+import { ApiError, apiFetch, notifyApiActivity } from './api';
 
 export type IntakeStatus = 'ACTIVE' | 'SUBMITTED' | 'CANCELLED' | 'EXPIRED';
 export type ReviewStatus = 'PENDING_REVIEW' | 'ACCEPTED' | 'CORRECTED';
@@ -102,7 +102,7 @@ async function call<T>(
   body?: unknown,
   opts: { trackActivity?: boolean; keepalive?: boolean } = {},
 ): Promise<T> {
-  const res = await fetch(path, {
+  const res = await apiFetch(path, {
     method,
     // keepalive lets a request finish even if the page navigates or reloads
     // straight after it is sent.

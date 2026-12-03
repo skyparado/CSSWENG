@@ -1,6 +1,8 @@
 import { randomId } from '../randomId';
 import { eyeTemplateLabels, type EyeTemplate } from '@clinic/schemas';
 import { imagesPath } from '../imageApi';
+import { clinicalApi } from '../clinicalApi';
+import { Crumbs } from './PatientParts';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { Arrow, Ellipse, Image as KonvaImage, Layer, Line, Stage, Text } from 'react-konva';
 import type Konva from 'konva';
@@ -91,6 +93,8 @@ export default function ImageAnnotator({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // A signed visit's drawings stay viewable but can no longer change.
+  const [locked, setLocked] = useState(false);
 
   const [tool, setTool] = useState<Tool>('pen');
   const [color, setColor] = useState(COLORS[0]!.value);
@@ -193,6 +197,12 @@ export default function ImageAnnotator({
     }
 
     void load();
+    if (visitId) {
+      clinicalApi.encounter(visitId).then(
+        (visit) => { if (!cancelled) setLocked(visit.status === 'SIGNED'); },
+        () => undefined, // the server still refuses a save to a signed visit
+      );
+    }
     return () => {
       cancelled = true;
     };
@@ -340,6 +350,9 @@ export default function ImageAnnotator({
       }
       if (pinch.current) return;
     }
+
+    // View only: a finger still pinches and pans, but nothing is drawn.
+    if (locked) return;
 
     // Already drawing. A stylus taking over from a stroke that a palm started
     // replaces that stroke; any other second pointer is ignored.
@@ -535,13 +548,13 @@ export default function ImageAnnotator({
     const data = layer.konvaData;
     open(Array.isArray(data?.shapes) ? data.shapes : []);
     setBasedOn(layer.version);
-    setNotice(`Showing version ${layer.version}. Saving will add a new version.`);
+    setNotice(`Showing version ${layer.version}.${locked ? '' : ' Saving adds it again as a new version; nothing is overwritten.'}`);
   }
 
   async function save() {
     if (!bitmap || saving.current) return;
     if (!templateType && !layers.length && shapes.length === 0) {
-      setError('Nothing drawn yet.');
+      setError('Nothing drawn yet. Draw on the image first, then save.');
       return;
     }
     saving.current = true;
@@ -567,7 +580,7 @@ export default function ImageAnnotator({
       setLayers(previous => [layer, ...previous]);
       setBasedOn(layer.version);
       setBaseline(saved);
-      setNotice(`Saved as version ${layer.version}. The image itself is unchanged.`);
+      setNotice(`Drawing saved as version ${layer.version}. Earlier versions are kept below.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save the drawing.');
     } finally {
@@ -607,7 +620,7 @@ export default function ImageAnnotator({
 
   const picking = tool === 'move' || tool === 'erase' || tool === 'text';
   const hitWidth = (width: number) => Math.max(width, HIT_SIZE / drawScale);
-  const draggable = (shape: Drawn) => tool === 'move' || (tool === 'text' && shape.kind === 'text');
+  const draggable = (shape: Drawn) => !locked && (tool === 'move' || (tool === 'text' && shape.kind === 'text'));
   const highlight = (shape: Drawn) =>
     shape.id === selectedId
       ? {
@@ -631,14 +644,19 @@ export default function ImageAnnotator({
 
   return (
     <>
-      <p className="crumbs">
-        <a href={'#' + imagesPath(patientId, visitId)}>Clinical Images</a> / Draw
-      </p>
+      <Crumbs items={[
+        { label: 'Clinical Images', href: '#' + imagesPath(patientId, visitId) },
+        { label: locked ? 'View drawing' : 'Draw' },
+      ]} />
 
-      <h1>{templateType ? eyeTemplateLabels[templateType] : image?.caption || image?.fileName || 'Image'}</h1>
+      <div className="row between annotate-head">
+        <h1>{templateType ? eyeTemplateLabels[templateType] : image?.caption || image?.fileName || 'Image'}</h1>
+        {visitId && <a className="btn" href={`#/patients/${patientId}/visits/${visitId}`}>Back to consultation</a>}
+      </div>
       <p className="muted">
-        Drawings save as a new layer. The uploaded image is never overwritten,
-        so every earlier version stays available.
+        {locked
+          ? 'This consultation is signed, so this drawing can be viewed but not changed.'
+          : 'Each save keeps a new version. The original image is never changed.'}
       </p>
 
       {error && (
@@ -653,6 +671,7 @@ export default function ImageAnnotator({
       )}
 
       <div className="annotate-toolbar card">
+        {!locked && <>
         <fieldset className="plain">
           <legend className="label">Tool</legend>
           <div className="seg" role="radiogroup" aria-label="Tool">
@@ -755,6 +774,8 @@ export default function ImageAnnotator({
           </fieldset>
         )}
 
+        </>}
+
         <fieldset className="plain">
           <legend className="label">
             Zoom <span className="muted small">({Math.round(zoom * 100)}%)</span>
@@ -772,7 +793,7 @@ export default function ImageAnnotator({
           </div>
         </fieldset>
 
-        <div className="row end grow">
+        {!locked && <div className="row end grow">
           <button type="button" onClick={undo} disabled={!canUndo(history)} title="Ctrl+Z">
             Undo
           </button>
@@ -782,7 +803,7 @@ export default function ImageAnnotator({
           <button type="button" onClick={clear} disabled={shapes.length === 0}>
             Clear
           </button>
-          <button type="button" className="primary" disabled={busy || !bitmap}
+          <button type="button" className="primary" disabled={busy || !bitmap || (!dirty && !templateType)}
             onPointerDown={e => {
               savedOnTouch.current = false;
               // Finger or stylus (Apple Pencil reports 'pen'); a mouse uses the click below.
@@ -800,18 +821,18 @@ export default function ImageAnnotator({
             }}
             onClick={e => { if (e.detail === 0 || !savedOnTouch.current) void save(); }}
           >
-            {busy ? 'Saving...' : 'Save as new layer'}
+            {busy ? 'Saving…' : 'Save drawing'}
           </button>
-        </div>
+        </div>}
         <p className="muted small annotate-hint">
-          {hint}
-          {dirty && <strong> Unsaved changes.</strong>}
+          {locked ? 'Pinch with two fingers, or use the zoom buttons, to look closer.' : hint}
+          {!locked && (dirty ? <strong className="unsaved"> Unsaved changes.</strong> : layers.length > 0 ? ' All changes saved.' : null)}
         </p>
       </div>
 
       <div ref={container} className="drawing-area">
       {bitmap === null ? (
-        <p className="muted">Loading image...</p>
+        <p className="muted">Loading image…</p>
       ) : (
         // touchAction none so drawing on the tablet does not scroll the page.
         // The annotate-canvas CSS also stops iPad Safari's long-press callout and text selection.
@@ -823,7 +844,7 @@ export default function ImageAnnotator({
             scaleY={drawScale}
             x={pan.x}
             y={pan.y}
-            draggable={tool === 'move' && zoom > 1}
+            draggable={(tool === 'move' || locked) && zoom > 1}
             dragBoundFunc={pos => clampPan(pos, view, zoom)}
             onDragMove={e => { if (e.target === e.target.getStage()) setPan(e.target.position()); }}
             onDragEnd={e => { if (e.target === e.target.getStage()) setPan(e.target.position()); }}
@@ -919,9 +940,9 @@ export default function ImageAnnotator({
 
       </div>
       <section className="card">
-        <h2>Saved layers</h2>
+        <h2>Saved versions</h2>
         {layers.length === 0 ? (
-          <p className="muted">No drawings saved for this image yet.</p>
+          <p className="muted">Not saved yet. Draw, then tap “Save drawing”.</p>
         ) : (
           <ul className="layer-strip">
             {layers.map((layer) => (

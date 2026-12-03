@@ -4,7 +4,7 @@ import { eyeTemplateSchema, type EyeTemplate, type ImageContext } from '@clinic/
 //
 // Every endpoint here is Doctor-only on the server (SDD 7.1), so the screens
 // gate themselves too rather than letting the user click into a 403.
-import { notifyApiActivity } from './api';
+import { apiFetch, notifyApiActivity } from './api';
 
 export type ImageStatus = 'ACTIVE' | 'DELETED';
 
@@ -24,6 +24,8 @@ export interface ClinicalImage {
   status: ImageStatus;
   createdAt: string;
   updatedAt: string;
+  /** Saved drawing versions. Sent by the list endpoint only. */
+  drawingVersions?: number;
 }
 
 /**
@@ -71,7 +73,7 @@ async function request<T>(
   body?: unknown,
 ): Promise<T> {
   const isForm = body instanceof FormData;
-  const res = await fetch(path, {
+  const res = await apiFetch(path, {
     method,
     credentials: 'include',
     // FormData sets its own multipart boundary, so leave the header off.
@@ -121,9 +123,10 @@ export const imageApi = {
   templateUrl: (type: EyeTemplate, context: ImageContext) => `/api/clinical-images/templates/${type}?${query(context)}`,
   commit: (input: ImageContext & { templateType: EyeTemplate; commitKey: string; konvaData: AnnotationData }) =>
     request<ClinicalImage>('POST', '/api/clinical-images/templates', input),
-  upload: (input: ImageContext & { file: File; caption?: string; appointmentId?: string; walkInKey?: string }) => {
+  upload: async (input: ImageContext & { file: File; caption?: string; appointmentId?: string; walkInKey?: string }) => {
     const form = new FormData();
-    form.append('file', input.file);
+    const file = await readForUpload(input.file);
+    form.append('file', file, file.name);
     for (const key of ['patientId', 'visitId', 'caption', 'appointmentId', 'walkInKey'] as const) {
       const value = input[key];
       if (value) form.append(key, value);
@@ -133,6 +136,8 @@ export const imageApi = {
   setCaption: (id: string, context: ImageContext, caption: string | null) =>
     request<ClinicalImage>('PATCH', resource(id, context), { caption }),
   remove: (id: string, context: ImageContext) => request<ClinicalImage>('DELETE', resource(id, context)),
+  latestAnnotation: (id: string, context: ImageContext) =>
+    request<ImageAnnotation | null>('GET', resource(id, context, '/annotations/latest')),
   listAnnotations: (id: string, context: ImageContext) =>
     request<{ items: ImageAnnotation[] }>('GET', resource(id, context, '/annotations')),
   saveAnnotation: (id: string, context: ImageContext, konvaData: AnnotationData) =>
@@ -177,3 +182,50 @@ export function formatBytes(bytes: number): string {
 
 export const IS_DRAWABLE = (mimeType: string) =>
   mimeType === 'image/jpeg' || mimeType === 'image/png' || mimeType === 'image/svg+xml';
+
+/* ------------------------------- Uploads --------------------------------- */
+
+/** What the file picker offers. Extensions too, since Android may label a PDF as a generic file. */
+export const UPLOAD_ACCEPT = 'image/jpeg,image/png,application/pdf,.jpg,.jpeg,.png,.pdf';
+export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
+export const UNSUPPORTED_FILE = 'This file type can’t be added. Use a JPEG or PNG photo, or a PDF.';
+
+type Kept = 'image/jpeg' | 'image/png' | 'application/pdf';
+const EXTENSION: Record<Kept, string> = { 'image/jpeg': '.jpg', 'image/png': '.png', 'application/pdf': '.pdf' };
+
+/** The format of a file from its first bytes, the same test the server makes. */
+export function sniffFileType(head: Uint8Array): Kept | 'image/heic' | undefined {
+  const ascii = (from: number, to: number) => String.fromCharCode(...head.subarray(from, to));
+  if (head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff) return 'image/jpeg';
+  if ([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((b, i) => head[i] === b)) return 'image/png';
+  if (ascii(0, 5) === '%PDF-') return 'application/pdf';
+  if (ascii(4, 8) === 'ftyp' && /^(heic|heix|hevc|heim|heis|mif1|msf1)$/.test(ascii(8, 12))) return 'image/heic';
+  return undefined;
+}
+
+/**
+ * Read the chosen file into memory before sending it, and label it by what it
+ * really is.
+ *
+ * Android Chrome streams a picked file from its source while uploading. A file
+ * from Drive or a scanner app that is still syncing can change or vanish
+ * mid-upload, and Chrome then reports only "Failed to fetch". Reading it first
+ * turns that into a clear message here, before anything is sent.
+ */
+export async function readForUpload(file: File): Promise<File> {
+  if (file.size === 0) throw new Error(`${file.name} is empty. Choose the file again.`);
+  if (file.size > MAX_UPLOAD_BYTES) throw new Error(`${file.name} is ${formatBytes(file.size)}; the limit is 20 MB.`);
+  let bytes: ArrayBuffer;
+  try {
+    bytes = await file.arrayBuffer();
+  } catch {
+    throw new Error(`The device could not read ${file.name}. If it is stored in Google Drive or another cloud app, save it to the device first, then choose it again.`);
+  }
+  const type = sniffFileType(new Uint8Array(bytes, 0, Math.min(bytes.byteLength, 16)));
+  if (type === 'image/heic') throw new Error('HEIC photos can’t be added. Save or export the photo as JPEG, then upload it again.');
+  if (!type) throw new Error(UNSUPPORTED_FILE);
+  // Keep the name unless its extension disagrees with the contents.
+  const matches = type === 'image/jpeg' ? /\.jpe?g$/i : type === 'image/png' ? /\.png$/i : /\.pdf$/i;
+  const name = matches.test(file.name) ? file.name : file.name.replace(/\.[a-z0-9]{1,5}$/i, '') + EXTENSION[type];
+  return new File([bytes], name, { type, lastModified: file.lastModified });
+}

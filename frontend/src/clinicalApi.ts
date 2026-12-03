@@ -3,7 +3,7 @@
 // api.ts, errors keep the server's code, status and details, which the
 // screens need (e.g. the duplicate candidates on a 409).
 import type { ComparisonResponse, PatientListItem } from '@clinic/schemas';
-import { ApiError, notifyApiActivity, type DocumentType } from './api';
+import { ApiError, apiFetch, notifyApiActivity, type DocumentType } from './api';
 
 export type { PatientListItem };
 export type PatientScope = 'all' | 'clinic' | 'followup';
@@ -185,7 +185,7 @@ const qs = (params: Record<string, string | number | undefined>) =>
   ).toString();
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const res = await fetch(path, {
+  const res = await apiFetch(path, {
     method,
     credentials: 'include',
     headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },

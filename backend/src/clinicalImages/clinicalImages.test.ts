@@ -137,7 +137,34 @@ describe('POST /api/clinical-images (upload)', () => {
       .field('patientId', patientId)
       .attach('file', sampleBytes, { filename: 'x.exe', contentType: 'application/octet-stream' });
     expect(res.status).toBe(400);
-    expect(res.body.error).toMatch(/unsupported image type/i);
+    expect(res.body.error).toMatch(/JPEG or PNG photo, or a PDF/);
+  });
+
+  it('accepts a PDF a tablet labels as a generic file, deciding by name and contents', async () => {
+    const pdf = Buffer.from(await (await PDFDocument.create()).save());
+    const res = await doctorAgent
+      .post('/api/clinical-images')
+      .field('patientId', patientId)
+      .attach('file', pdf, { filename: 'referral.pdf', contentType: 'application/octet-stream' });
+    expect(res.status).toBe(201);
+    expect(res.body.mimeType).toBe('application/pdf');
+    createdImageIds.push(res.body.id);
+  });
+
+  it('explains a HEIC photo instead of a generic refusal', async () => {
+    const heic = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypheic'), Buffer.alloc(32)]);
+    const res = await doctorAgent
+      .post('/api/clinical-images')
+      .field('patientId', patientId)
+      .attach('file', heic, { filename: 'IMG_0001.HEIC', contentType: 'image/heic' });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/HEIC/);
+  });
+
+  it('reports how many drawing versions each listed image has', async () => {
+    const res = await doctorAgent.get('/api/clinical-images').query({ patientId });
+    expect(res.status).toBe(200);
+    expect(res.body.items.every((i: { drawingVersions: unknown }) => typeof i.drawingVersions === 'number')).toBe(true);
   });
 
   it('rejects when the file field is missing with 400', async () => {

@@ -125,8 +125,9 @@ export default function DocumentEditor() {
     return () => clearTimeout(t);
   }, [key, reviseId, fields]);
 
-  const signature = useLoad(() => api.signature().catch(() => undefined), []);
-  const signatureUrl = useObjectUrl(signature.data);
+  // null once the server says there is no signature; undefined while loading.
+  const signature = useLoad(() => api.signature().catch(() => null), []);
+  const signatureUrl = useObjectUrl(signature.data ?? undefined);
   const allergies = useLoad(
     () => (patient ? api.allergies(patient.id).then((r) => r.items) : Promise.resolve([])),
     [patient?.id],
@@ -247,7 +248,7 @@ export default function DocumentEditor() {
         </span>
       </section>
       {(allergies.data?.length ?? 0) > 0 && (
-        <p className="alert" role="alert">
+        <p className="alert allergy" role="alert">
           ⚠ ALLERGY:{' '}
           {allergies.data!.map((a) => `${a.allergenName}${a.reaction ? ` (${a.reaction})` : ''}`).join(' · ')}
         </p>
@@ -389,6 +390,7 @@ export default function DocumentEditor() {
         <span className="muted" style={{ marginRight: 'auto' }}>
           {savedAt ? `Draft · saved automatically at ${savedAt} on this device` : 'Draft · not saved yet'}
           {unacknowledged.length > 0 && <span className="error"> · Acknowledge the safety alerts to continue</span>}
+          {signature.data === null && <span className="muted small"> · Save Draft works now. To sign, upload your signature image above.</span>}
         </span>
         {error && <span className="error" role="alert">{error}</span>}
         <button onClick={() => go('/documents')}>Cancel</button>

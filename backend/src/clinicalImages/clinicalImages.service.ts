@@ -123,10 +123,14 @@ export async function commitTemplate(input: Required<ImageContext> & Template, a
 export async function listImages(query: ImageListQuery) {
   const { patientId, appointmentId, visitId, status, page, pageSize } = query;
   const where = { patientId, appointmentId, visitId, status, patient: { voidedAt: null } };
-  const [items, total] = await Promise.all([
-    prisma.clinicalImage.findMany({ where, orderBy: { createdAt: 'desc' }, skip: (page - 1) * pageSize, take: pageSize }),
+  const [rows, total] = await Promise.all([
+    prisma.clinicalImage.findMany({ where, orderBy: { createdAt: 'desc' }, skip: (page - 1) * pageSize, take: pageSize,
+      include: { _count: { select: { annotations: true } } } }),
     prisma.clinicalImage.count({ where }),
   ]);
+  // How many drawing versions each image has, so the list can say so without
+  // opening every image.
+  const items = rows.map(({ _count, ...row }) => ({ ...row, drawingVersions: _count.annotations }));
   return { items, total, page, pageSize };
 }
 

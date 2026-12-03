@@ -25,6 +25,18 @@ async function touchStroke(page: Page, canvas: Locator, bounds: Box, fractions: 
   })).concat([{ type: 'pointerup', id: 11, pointerType: 'touch', ...at(fractions[fractions.length - 1]!) }]));
 }
 
+/**
+ * The canvas's box once it is laid out. WebKit can swap the Konva canvas
+ * while the stage first sizes itself, so measure through a fresh locator
+ * until it reports a size, rather than holding one element.
+ */
+async function canvasBox(canvas: Locator): Promise<Box> {
+  await canvas.page().locator('.annotate-canvas').scrollIntoViewIfNeeded();
+  let box: Box | null = null;
+  await expect.poll(async () => (box = await canvas.boundingBox().catch(() => null))?.width ?? 0).toBeGreaterThan(0);
+  return box!;
+}
+
 type PointerStep = { type: 'pointerdown' | 'pointermove' | 'pointerup'; id: number; pointerType: 'touch' | 'pen' | 'mouse'; x: number; y: number; primary?: boolean };
 
 /** Dispatch pointer events on the Konva canvas, interleaving pointers as given. */
@@ -85,7 +97,7 @@ async function uploadImage(page: Page, caption: string) {
   });
   await page.getByLabel('Caption').fill(caption);
   await page.getByRole('button', { name: 'Upload', exact: true }).click();
-  await expect(page.getByText(`Uploaded fundus.png`)).toBeVisible();
+  await expect(page.getByText('Added fundus.png.')).toBeVisible();
   await expect(page.getByText(caption)).toBeVisible();
   return caption;
 }
@@ -119,25 +131,25 @@ test.describe('S09 clinical images', () => {
 
     // Open the drawing canvas for the image just uploaded.
     const row = page.getByRole('listitem').filter({ hasText: caption });
-    await row.getByRole('button', { name: 'Draw' }).click();
+    await row.getByRole('button', { name: 'Open and draw' }).click();
 
     await expect(page.getByRole('heading', { name: caption })).toBeVisible();
-    await expect(page.getByText('No drawings saved for this image yet.')).toBeVisible();
+    await expect(page.getByText(/Not saved yet/)).toBeVisible();
 
     // Undo is only offered once something has been drawn.
     await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
     await drawStroke(page);
     await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled();
 
-    await page.getByRole('button', { name: 'Save as new layer' }).click();
-    await expect(page.getByRole('status')).toContainText('Saved as version 1');
+    await page.getByRole('button', { name: 'Save drawing' }).click();
+    await expect(page.getByRole('status')).toContainText('saved as version 1');
     await expect(page.getByRole('button', { name: /Version 1/ })).toBeVisible();
 
     // A second save must not overwrite the first: that is the whole point of
     // the story, since the image a diagnosis was written against has to stay.
     await drawStroke(page);
-    await page.getByRole('button', { name: 'Save as new layer' }).click();
-    await expect(page.getByRole('status')).toContainText('Saved as version 2');
+    await page.getByRole('button', { name: 'Save drawing' }).click();
+    await expect(page.getByRole('status')).toContainText('saved as version 2');
     await expect(page.getByRole('button', { name: /Version 1/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /Version 2/ })).toBeVisible();
 
@@ -158,8 +170,8 @@ test.describe('S09 clinical images', () => {
     await row.getByRole('button', { name: 'Remove' }).click();
 
     // One tap must not be enough to take a clinical image off the list.
-    await expect(row.getByText('Remove from the current list?')).toBeVisible();
-    await row.getByRole('button', { name: 'Cancel' }).click();
+    await expect(row.getByText(/moves to Removed images and stays in the record/)).toBeVisible();
+    await row.getByRole('button', { name: 'Keep it' }).click();
     await expect(row.getByRole('button', { name: 'Remove' })).toBeVisible();
 
     await row.getByRole('button', { name: 'Remove' }).click();
@@ -167,12 +179,13 @@ test.describe('S09 clinical images', () => {
 
     // Gone from the current list, but not gone.
     await expect(page.getByRole('listitem').filter({ hasText: caption })).toBeHidden();
-    await page.getByRole('radio', { name: 'Removed' }).click();
+    await page.getByRole('button', { name: 'View removed images' }).click();
     const removed = page.getByRole('listitem').filter({ hasText: caption });
     await expect(removed).toBeVisible();
-    await expect(removed.getByText('Removed')).toBeVisible();
+    await expect(removed.getByText('Removed', { exact: true })).toBeVisible();
     // Nothing about it can be changed from here any more.
-    await expect(removed.getByRole('button', { name: 'Draw' })).toBeHidden();
+    await expect(removed.getByRole('button', { name: 'Open and draw' })).toBeHidden();
+    await expect(removed.getByRole('button', { name: 'Edit caption' })).toBeHidden();
     await expect(removed.getByRole('button', { name: 'Remove' })).toBeHidden();
   });
 
@@ -192,6 +205,64 @@ test.describe('S09 clinical images', () => {
 test.describe('S07 tablet drawings', () => {
   test.use({ viewport: { width: 800, height: 1280 }, hasTouch: true, isMobile: true });
 
+  test('a PDF labelled as a generic file still uploads, and an unsupported file is explained before sending', async ({ page }) => {
+    await signIn(page, 'DOCTOR');
+    const patient = await createPatient(page);
+    await page.goto('/#/patients/' + patient.id + '/images');
+    const pdf = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n'
+      + '3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n');
+    // Android's picker can hand over a PDF from Drive as application/octet-stream.
+    await page.getByLabel('File', { exact: true }).setInputFiles({ name: 'referral.pdf', mimeType: 'application/octet-stream', buffer: pdf });
+    await page.getByRole('button', { name: 'Upload', exact: true }).tap();
+    await expect(page.getByText('Added referral.pdf.')).toBeVisible();
+    const row = page.getByRole('listitem').filter({ hasText: 'referral.pdf' });
+    await expect(row.getByRole('button', { name: 'Open PDF' })).toBeVisible();
+
+    await page.getByLabel('File', { exact: true }).setInputFiles({ name: 'notes.docx', mimeType: 'application/octet-stream', buffer: Buffer.from('PK\u0003\u0004 not a pdf') });
+    await expect(page.getByText('This file type can’t be added. Use a JPEG or PNG photo, or a PDF.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Upload', exact: true })).toBeDisabled();
+  });
+
+  test('a saved eye diagram reopens with its drawing, and is view only once the note is signed', async ({ page, browserName }) => {
+    await signIn(page, 'DOCTOR');
+    const patient = await createPatient(page);
+    const visit = await (await page.request.post('/api/encounters', { data: { patientId: patient.id, type: 'WALK_IN' } })).json();
+    await page.goto('/#/patients/' + patient.id + '/visits/' + visit.id);
+    await page.getByLabel('Eye diagram').selectOption('posterior-od');
+    await page.getByRole('button', { name: 'Draw on diagram' }).tap();
+    const canvas = page.locator('.annotate-canvas canvas').first();
+    await expect(canvas).toBeVisible();
+    await touchStroke(page, canvas, await canvasBox(canvas), [.3, .5], browserName);
+    const save = page.getByRole('button', { name: 'Save drawing' });
+    await save.scrollIntoViewIfNeeded();
+    await save.tap();
+    await expect(page.getByRole('button', { name: /Version 1/ })).toBeVisible();
+
+    // Choosing the same diagram again opens the saved drawing, not a blank copy.
+    await page.getByRole('link', { name: 'Back to consultation' }).tap();
+    await expect(page.getByLabel('Eye diagram')).toBeVisible();
+    await page.getByLabel('Eye diagram').selectOption('posterior-od');
+    await page.getByRole('button', { name: 'Open saved drawing' }).tap();
+    await expect(page.getByRole('button', { name: /Version 1/ })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled();
+
+    // The list preview shows the drawing on top of the blank diagram.
+    await page.goto('/#/patients/' + patient.id + '/images?visitId=' + visit.id);
+    const row = page.getByRole('listitem').filter({ hasText: 'Fundus · Right eye (OD)' });
+    await expect(row.getByText(/Drawing saved \(version 1\)/)).toBeVisible();
+    await expect(row.locator('.thumb svg polyline')).toHaveCount(1);
+
+    // Sign the note: the drawing stays viewable but no longer changes.
+    const note = await (await page.request.put('/api/encounters/' + visit.id + '/note', { data: { assessment: 'Test' } })).json();
+    expect((await page.request.post('/api/encounters/' + visit.id + '/note/sign', { data: { version: note.version } })).ok()).toBe(true);
+    await page.reload();
+    await expect(row.getByText('Signed · view only')).toBeVisible();
+    await expect(row.getByRole('button', { name: 'Remove' })).toBeHidden();
+    await row.getByRole('button', { name: 'View drawing' }).tap();
+    await expect(page.getByText('can be viewed but not changed')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Save drawing' })).toBeHidden();
+  });
+
   test('fits a 4096-pixel photograph in the available tablet width', async ({ page }) => {
     await signIn(page, 'DOCTOR');
     const patient = await createPatient(page);
@@ -205,10 +276,10 @@ test.describe('S07 tablet drawings', () => {
     await page.goto('/#/patients/' + patient.id + '/images');
     await page.getByLabel('File', { exact: true }).setInputFiles({ name: 'large-test.png', mimeType: 'image/png', buffer: Buffer.from(data, 'base64') });
     await page.getByRole('button', { name: 'Upload', exact: true }).tap();
-    await page.getByRole('button', { name: 'Draw', exact: true }).tap();
+    await page.getByRole('button', { name: 'Open and draw', exact: true }).tap();
     const stage = page.locator('.annotate-canvas canvas').first();
     await expect(stage).toBeVisible();
-    const bounds = (await stage.boundingBox())!;
+    const bounds = await canvasBox(stage);
     expect(bounds.width).toBeLessThanOrEqual(800);
     expect(Math.abs(bounds.width / bounds.height - 4 / 3)).toBeLessThan(.01);
   });
@@ -224,21 +295,20 @@ test.describe('S07 tablet drawings', () => {
 
     await page.goto(consultation);
     await page.getByLabel('Eye diagram').selectOption('anterior-od');
-    await page.getByRole('button', { name: 'Open Drawing' }).tap();
+    await page.getByRole('button', { name: 'Draw on diagram' }).tap();
     await expect(page.locator('.annotate-canvas canvas').first()).toBeVisible();
     await page.getByRole('link', { name: 'Clinical Images', exact: true }).last().tap();
     expect((await (await page.request.get(gallery)).json()).total).toBe(0);
 
     await page.getByLabel('Eye diagram').selectOption('posterior-os');
-    await page.getByRole('button', { name: 'Open Drawing' }).tap();
+    await page.getByRole('button', { name: 'Draw on diagram' }).tap();
     const canvas = page.locator('.annotate-canvas canvas').first();
     await expect(canvas).toBeVisible();
-    await canvas.scrollIntoViewIfNeeded();
-    const bounds = (await canvas.boundingBox())!;
+    const bounds = await canvasBox(canvas);
     expect(bounds.width).toBeLessThanOrEqual(800);
     await touchStroke(page, canvas, bounds, [.25, .5], browserName);
     expect((await (await page.request.get(gallery)).json()).total).toBe(0);
-    const save = page.getByRole('button', { name: 'Save as new layer' });
+    const save = page.getByRole('button', { name: 'Save drawing' });
     await save.scrollIntoViewIfNeeded();
     await save.tap();
     await expect(page.getByRole('button', { name: /Version 1/ })).toBeVisible();
@@ -258,7 +328,7 @@ test.describe('S07 tablet drawings', () => {
     await page.reload();
     await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled();
     await page.getByRole('button', { name: 'Undo' }).tap();
-    await page.getByRole('button', { name: 'Save as new layer' }).tap();
+    await page.getByRole('button', { name: 'Save drawing' }).tap();
     await expect(page.getByRole('button', { name: /Version 2/ })).toBeVisible();
     expect((await (await page.request.get(gallery)).json()).total).toBe(1);
     expect(await (await page.request.get(resource + '/content' + query)).body()).toEqual(original);
@@ -275,11 +345,10 @@ test.describe('S07 tablet drawings', () => {
 
     await page.goto('/#/patients/' + patient.id + '/visits/' + visit.id);
     await page.getByLabel('Eye diagram').selectOption('anterior-os');
-    await page.getByRole('button', { name: 'Open Drawing' }).tap();
+    await page.getByRole('button', { name: 'Draw on diagram' }).tap();
     const canvas = page.locator('.annotate-canvas canvas').first();
     await expect(canvas).toBeVisible();
-    await canvas.scrollIntoViewIfNeeded();
-    const b = (await canvas.boundingBox())!;
+    const b = await canvasBox(canvas);
     const at = (fx: number, fy: number) => ({ x: b.x + b.width * fx, y: b.y + b.height * fy });
 
     await pointerSequence(canvas, [
@@ -298,7 +367,7 @@ test.describe('S07 tablet drawings', () => {
       { type: 'pointerup', id: 23, pointerType: 'touch', ...at(.8, .8), primary: false },
     ]);
 
-    const save = page.getByRole('button', { name: 'Save as new layer' });
+    const save = page.getByRole('button', { name: 'Save drawing' });
     await save.scrollIntoViewIfNeeded();
     await save.tap();
     await expect(page.getByRole('button', { name: /Version 1/ })).toBeVisible();

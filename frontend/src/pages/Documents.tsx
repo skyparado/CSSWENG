@@ -39,6 +39,16 @@ export default function Documents() {
   const [signing, setSigning] = useState<string>();
   const [logging, setLogging] = useState(false);
   const [actionError, setActionError] = useState<string>();
+  // Signing stamps the Doctor's signature image on the PDF, so check for one
+  // before offering to sign rather than failing after the password is typed.
+  const signature = useLoad(() => (doctor ? api.signature().then(() => true, () => false) : Promise.resolve(true)), [doctor]);
+  const needsSignature = doctor && signature.data === false;
+  const [signatureError, setSignatureError] = useState<string>();
+  const uploadSignature = (file?: File) => {
+    if (!file) return;
+    setSignatureError(undefined);
+    api.uploadSignature(file).then(signature.reload, (e: Error) => setSignatureError(e.message));
+  };
 
   const rows = list.data?.items ?? [];
   const selected = rows.find((r) => r.id === picked?.id) ?? picked;
@@ -57,7 +67,8 @@ export default function Documents() {
     if (!d || d.nextVersion) return null;
     if (!d.signedAt)
       return doctor ? (
-        <button onClick={() => setSigning(d.id)}>Sign</button>
+        <button onClick={() => setSigning(d.id)} disabled={needsSignature}
+          title={needsSignature ? 'Upload your signature image first (above the list).' : undefined}>Sign</button>
       ) : (
         <button disabled title="Waiting for the Doctor's signature">🔒 Send</button>
       );
@@ -81,6 +92,18 @@ export default function Documents() {
           {doctor && <a className="btn" href="#/documents/new">Write Document</a>}
         </div>
       </div>
+
+      {needsSignature && (
+        <section className="notice signature-needed" aria-label="Signature needed">
+          <p>
+            Saved drafts wait here until you sign them. To sign, first upload your signature image (PNG or JPEG);
+            it is placed on every document you sign.
+          </p>
+          <label htmlFor="queue-signature-file">Signature image</label>
+          <input id="queue-signature-file" type="file" accept="image/png,image/jpeg" onChange={(e) => uploadSignature(e.target.files?.[0])} />
+          {signatureError && <p className="error" role="alert">{signatureError}</p>}
+        </section>
+      )}
 
       <div className="pills" role="group" aria-label="Filter documents">
         {TABS.map(([t, label]) => (

@@ -1,7 +1,7 @@
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { badRequest } from '../http.js';
 
-const invalid = () => badRequest('File contents do not match a supported image or PDF');
+const invalid = () => badRequest('This file looks damaged, or it is not really a JPEG, PNG or PDF. Open it on the device to check it, then try again.');
 
 // Strip free-text, location and camera metadata without recompressing the
 // clinical pixels. Keep color profiles, and retain only orientation from EXIF.
