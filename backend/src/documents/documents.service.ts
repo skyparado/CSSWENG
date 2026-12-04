@@ -107,7 +107,7 @@ export async function signDocument(documentId: string, userId: string, password:
   if (document.signedAt) throw badRequest('Document is already signed');
 
   const signature = await loadSignature(userId);
-  if (!signature) throw badRequest('Upload your signature image before signing');
+  if (!signature) throw badRequest('Add your signature image before signing. Saving a draft does not need one.');
 
   const input = documentRequestCreateSchema.parse({
     type: document.type,

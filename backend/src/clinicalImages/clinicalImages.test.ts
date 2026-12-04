@@ -131,13 +131,24 @@ describe('POST /api/clinical-images (upload)', () => {
     expect(contentType).toBe('image/png');
   });
 
-  it('rejects an unsupported MIME type with 400', async () => {
+  it('rejects an untyped file that is not a JPEG, PNG or PDF with 400', async () => {
     const res = await doctorAgent
       .post('/api/clinical-images')
       .field('patientId', patientId)
-      .attach('file', sampleBytes, { filename: 'x.exe', contentType: 'application/octet-stream' });
+      .attach('file', Buffer.from('MZ, a Windows program, not an image'), { filename: 'x.exe', contentType: 'application/octet-stream' });
     expect(res.status).toBe(400);
     expect(res.body.error).toMatch(/unsupported image type/i);
+  });
+
+  it('accepts a PDF a tablet sent as application/octet-stream, stored as a PDF', async () => {
+    // Android file pickers often send a PDF from Downloads or Drive untyped.
+    const res = await doctorAgent
+      .post('/api/clinical-images')
+      .field('patientId', patientId)
+      .attach('file', Buffer.from(await (await PDFDocument.create()).save()), { filename: 'referral.pdf', contentType: 'application/octet-stream' });
+    expect(res.status).toBe(201);
+    expect(res.body.mimeType).toBe('application/pdf');
+    createdImageIds.push(res.body.id);
   });
 
   it('rejects when the file field is missing with 400', async () => {
@@ -209,6 +220,12 @@ describe('PATCH + DELETE', () => {
     // After soft-delete the image is 404 to normal reads.
     const get = await doctorAgent.get(`/api/clinical-images/${upload.body.id}`).query({ patientId });
     expect(get.status).toBe(404);
+
+    // Its drawings stay readable with it, so "Open" on Removed images shows
+    // the marks; nothing can be added to them.
+    await doctorAgent.get(`/api/clinical-images/${upload.body.id}/annotations`).query({ patientId }).expect(200);
+    await doctorAgent.post(`/api/clinical-images/${upload.body.id}/annotations`).query({ patientId })
+      .send({ konvaData: { schema: 1, width: 1, height: 1, shapes: [] } }).expect(404);
   });
 });
 

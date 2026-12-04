@@ -1,5 +1,5 @@
 import EyeTemplatePicker from '../EyeTemplatePicker';
-import { imagesPath } from '../imageApi';
+import { imageApi, imagesPath } from '../imageApi';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { examFieldsFromRows, examFindingSchemaFor, type ComparisonResponse } from '@clinic/schemas';
 import { api, type ExamFieldRow } from '../api';
@@ -78,6 +78,8 @@ export default function ConsultationNote({
   const [discardPrompt, setDiscardPrompt] = useState(false);
   const [discarding, setDiscarding] = useState(false);
   const [loadError, setLoadError] = useState<string>();
+  // How many images this visit has, so the link says whether there is anything to see.
+  const [imageCount, setImageCount] = useState<number>();
 
   const dirty = useRef(false);
   const saveFailed = useRef(false);
@@ -129,6 +131,12 @@ export default function ConsultationNote({
   useEffect(() => {
     load().catch((e: unknown) => setLoadError(e instanceof Error ? e.message : String(e)));
   }, [load]);
+
+  useEffect(() => {
+    let active = true;
+    imageApi.list(patientId, 'ACTIVE', encounterId).then((r) => { if (active) setImageCount(r.total); }, () => undefined);
+    return () => { active = false; };
+  }, [patientId, encounterId]);
 
   /** Save the whole draft (the server replaces it). Calls are chained so versions stay in order. */
   const saveDraft = useCallback((): Promise<Note | null> => {
@@ -331,11 +339,16 @@ export default function ConsultationNote({
           </section>
 
           <section className="card">
-            <div className="row between">
+            <div className="row between card-head">
               <h2>Objective · Examination Findings</h2>
-              <a href={`#${imagesPath(p.id, encounterId)}`}>Visit images</a>
-              <a href={`#/patients/${p.id}/compare?current=${encounterId}`}>Compare with previous</a>
+              <span className="row card-links">
+                <a href={`#${imagesPath(p.id, encounterId)}`}>
+                  Images and drawings{imageCount ? ` (${imageCount})` : ''}
+                </a>
+                <a href={`#/patients/${p.id}/compare?current=${encounterId}`}>Compare with previous</a>
+              </span>
             </div>
+            <div className="scroll-x">
             <table className="findings">
               <thead>
                 <tr>
@@ -404,6 +417,7 @@ export default function ConsultationNote({
                 })}
               </tbody>
             </table>
+            </div>
             {!locked && <EyeTemplatePicker patientId={p.id} visitId={encounterId} beforeOpen={flushBeforeLeaving} />}
             <p className="muted small">Values that changed from the previous visit are highlighted in red.</p>
           </section>

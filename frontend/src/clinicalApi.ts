@@ -185,12 +185,19 @@ const qs = (params: Record<string, string | number | undefined>) =>
   ).toString();
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const res = await fetch(path, {
-    method,
-    credentials: 'include',
-    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method,
+      credentials: 'include',
+      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    // No response at all; say what to do rather than "Failed to fetch".
+    // A plain Error: ClinicalApiError is an ApiError, which means "the server answered".
+    throw new Error('Could not reach the server. Check the Wi-Fi connection and try again.');
+  }
   if (!res.ok) {
     const data = await res.json().catch(() => null);
     // Zod failures come back as { error: "VALIDATION_ERROR", issues: { field: [messages] } }.

@@ -51,6 +51,38 @@ export function outlineFor(color: string): string {
   return luminance > 0.4 ? '#000000' : '#ffffff';
 }
 
+/* ------------------------------ Appearance -------------------------------- */
+
+/**
+ * How a saved mark looks: the Konva node class and its drawing attributes.
+ * The drawing screen and the "Open" view both use this, so a mark looks the
+ * same wherever it is shown. Interaction props (dragging, hit areas) are added
+ * by the drawing screen on top.
+ */
+export type MarkLook =
+  | { node: 'Line'; attrs: { points: number[]; stroke: string; strokeWidth: number; lineCap: 'round'; lineJoin: 'round'; tension: number } }
+  | { node: 'Arrow'; attrs: { points: number[]; stroke: string; fill: string; strokeWidth: number; pointerLength: number; pointerWidth: number } }
+  | { node: 'Ellipse'; attrs: { x: number; y: number; radiusX: number; radiusY: number; stroke: string; strokeWidth: number; fillEnabled: false } }
+  | { node: 'Text'; attrs: { x: number; y: number; text: string; fill: string; fontSize: number; fontStyle: 'bold'; stroke: string; strokeWidth: number; fillAfterStrokeEnabled: true } };
+
+export function markLook(shape: Shape): MarkLook {
+  switch (shape.kind) {
+    case 'pen':
+      return { node: 'Line', attrs: { points: shape.points, stroke: shape.color, strokeWidth: shape.width, lineCap: 'round', lineJoin: 'round', tension: 0.4 } };
+    case 'arrow':
+      return { node: 'Arrow', attrs: { points: shape.points, stroke: shape.color, fill: shape.color, strokeWidth: shape.width,
+        pointerLength: shape.width * 3, pointerWidth: shape.width * 3 } };
+    case 'circle':
+      return { node: 'Ellipse', attrs: { x: shape.x, y: shape.y, radiusX: shape.radiusX, radiusY: shape.radiusY, stroke: shape.color,
+        strokeWidth: shape.width, fillEnabled: false } };
+    default:
+      // An outline in the opposite shade keeps a label readable over light and
+      // dark parts of the photo.
+      return { node: 'Text', attrs: { x: shape.x, y: shape.y, text: shape.text, fill: shape.color, fontSize: shape.fontSize, fontStyle: 'bold',
+        stroke: outlineFor(shape.color), strokeWidth: Math.max(1, shape.fontSize / 10), fillAfterStrokeEnabled: true } };
+  }
+}
+
 /* ------------------------------ Undo / redo ------------------------------- */
 
 /** How many steps Undo can go back. */

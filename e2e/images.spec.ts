@@ -119,7 +119,7 @@ test.describe('S09 clinical images', () => {
 
     // Open the drawing canvas for the image just uploaded.
     const row = page.getByRole('listitem').filter({ hasText: caption });
-    await row.getByRole('button', { name: 'Draw' }).click();
+    await row.getByRole('button', { name: 'Open and draw' }).click();
 
     await expect(page.getByRole('heading', { name: caption })).toBeVisible();
     await expect(page.getByText('No drawings saved for this image yet.')).toBeVisible();
@@ -129,14 +129,14 @@ test.describe('S09 clinical images', () => {
     await drawStroke(page);
     await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled();
 
-    await page.getByRole('button', { name: 'Save as new layer' }).click();
+    await page.getByRole('button', { name: 'Save drawing' }).click();
     await expect(page.getByRole('status')).toContainText('Saved as version 1');
     await expect(page.getByRole('button', { name: /Version 1/ })).toBeVisible();
 
     // A second save must not overwrite the first: that is the whole point of
     // the story, since the image a diagnosis was written against has to stay.
     await drawStroke(page);
-    await page.getByRole('button', { name: 'Save as new layer' }).click();
+    await page.getByRole('button', { name: 'Save drawing' }).click();
     await expect(page.getByRole('status')).toContainText('Saved as version 2');
     await expect(page.getByRole('button', { name: /Version 1/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /Version 2/ })).toBeVisible();
@@ -158,7 +158,7 @@ test.describe('S09 clinical images', () => {
     await row.getByRole('button', { name: 'Remove' }).click();
 
     // One tap must not be enough to take a clinical image off the list.
-    await expect(row.getByText('Remove from the current list?')).toBeVisible();
+    await expect(row.getByText('Remove this image?')).toBeVisible();
     await row.getByRole('button', { name: 'Cancel' }).click();
     await expect(row.getByRole('button', { name: 'Remove' })).toBeVisible();
 
@@ -167,12 +167,12 @@ test.describe('S09 clinical images', () => {
 
     // Gone from the current list, but not gone.
     await expect(page.getByRole('listitem').filter({ hasText: caption })).toBeHidden();
-    await page.getByRole('radio', { name: 'Removed' }).click();
+    await page.getByRole('tab', { name: 'Removed images' }).click();
     const removed = page.getByRole('listitem').filter({ hasText: caption });
     await expect(removed).toBeVisible();
     await expect(removed.getByText('Removed')).toBeVisible();
     // Nothing about it can be changed from here any more.
-    await expect(removed.getByRole('button', { name: 'Draw' })).toBeHidden();
+    await expect(removed.getByRole('button', { name: 'Open and draw' })).toBeHidden();
     await expect(removed.getByRole('button', { name: 'Remove' })).toBeHidden();
   });
 
@@ -205,7 +205,7 @@ test.describe('S07 tablet drawings', () => {
     await page.goto('/#/patients/' + patient.id + '/images');
     await page.getByLabel('File', { exact: true }).setInputFiles({ name: 'large-test.png', mimeType: 'image/png', buffer: Buffer.from(data, 'base64') });
     await page.getByRole('button', { name: 'Upload', exact: true }).tap();
-    await page.getByRole('button', { name: 'Draw', exact: true }).tap();
+    await page.getByRole('button', { name: 'Open and draw', exact: true }).tap();
     const stage = page.locator('.annotate-canvas canvas').first();
     await expect(stage).toBeVisible();
     const bounds = (await stage.boundingBox())!;
@@ -224,13 +224,13 @@ test.describe('S07 tablet drawings', () => {
 
     await page.goto(consultation);
     await page.getByLabel('Eye diagram').selectOption('anterior-od');
-    await page.getByRole('button', { name: 'Open Drawing' }).tap();
+    await page.getByRole('button', { name: 'Draw on diagram' }).tap();
     await expect(page.locator('.annotate-canvas canvas').first()).toBeVisible();
     await page.getByRole('link', { name: 'Clinical Images', exact: true }).last().tap();
     expect((await (await page.request.get(gallery)).json()).total).toBe(0);
 
     await page.getByLabel('Eye diagram').selectOption('posterior-os');
-    await page.getByRole('button', { name: 'Open Drawing' }).tap();
+    await page.getByRole('button', { name: 'Draw on diagram' }).tap();
     const canvas = page.locator('.annotate-canvas canvas').first();
     await expect(canvas).toBeVisible();
     await canvas.scrollIntoViewIfNeeded();
@@ -238,7 +238,7 @@ test.describe('S07 tablet drawings', () => {
     expect(bounds.width).toBeLessThanOrEqual(800);
     await touchStroke(page, canvas, bounds, [.25, .5], browserName);
     expect((await (await page.request.get(gallery)).json()).total).toBe(0);
-    const save = page.getByRole('button', { name: 'Save as new layer' });
+    const save = page.getByRole('button', { name: 'Save drawing' });
     await save.scrollIntoViewIfNeeded();
     await save.tap();
     await expect(page.getByRole('button', { name: /Version 1/ })).toBeVisible();
@@ -258,7 +258,7 @@ test.describe('S07 tablet drawings', () => {
     await page.reload();
     await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled();
     await page.getByRole('button', { name: 'Undo' }).tap();
-    await page.getByRole('button', { name: 'Save as new layer' }).tap();
+    await page.getByRole('button', { name: 'Save drawing' }).tap();
     await expect(page.getByRole('button', { name: /Version 2/ })).toBeVisible();
     expect((await (await page.request.get(gallery)).json()).total).toBe(1);
     expect(await (await page.request.get(resource + '/content' + query)).body()).toEqual(original);
@@ -275,7 +275,7 @@ test.describe('S07 tablet drawings', () => {
 
     await page.goto('/#/patients/' + patient.id + '/visits/' + visit.id);
     await page.getByLabel('Eye diagram').selectOption('anterior-os');
-    await page.getByRole('button', { name: 'Open Drawing' }).tap();
+    await page.getByRole('button', { name: 'Draw on diagram' }).tap();
     const canvas = page.locator('.annotate-canvas canvas').first();
     await expect(canvas).toBeVisible();
     await canvas.scrollIntoViewIfNeeded();
@@ -298,7 +298,7 @@ test.describe('S07 tablet drawings', () => {
       { type: 'pointerup', id: 23, pointerType: 'touch', ...at(.8, .8), primary: false },
     ]);
 
-    const save = page.getByRole('button', { name: 'Save as new layer' });
+    const save = page.getByRole('button', { name: 'Save drawing' });
     await save.scrollIntoViewIfNeeded();
     await save.tap();
     await expect(page.getByRole('button', { name: /Version 1/ })).toBeVisible();

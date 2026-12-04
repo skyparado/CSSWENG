@@ -1,4 +1,5 @@
 import { PDFDocument } from '@cantoo/pdf-lib';
+import { ALLOWED_IMAGE_MIME_TYPES } from '@clinic/schemas';
 import { badRequest } from '../http.js';
 
 const invalid = () => badRequest('File contents do not match a supported image or PDF');
@@ -62,10 +63,49 @@ function png(file: Buffer) {
   throw invalid();
 }
 
+/**
+ * The file's real type, read from its first bytes. Tablets do not always label
+ * an upload: an Android file picker can send a PDF from Downloads or Drive as
+ * application/octet-stream, or with no type at all. The bytes decide, so the
+ * declared type is only a hint and a mislabelled file is neither refused for
+ * its label nor stored under the wrong type.
+ */
+export function detectType(file: Buffer): 'image/jpeg' | 'image/png' | 'application/pdf' | null {
+  if (file.length >= 3 && file[0] === 0xff && file[1] === 0xd8 && file[2] === 0xff) return 'image/jpeg';
+  if (file.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) return 'image/png';
+  // A PDF may carry a few bytes of junk before its header; readers accept up to 1 KB.
+  if (file.subarray(0, 1024).includes('%PDF-')) return 'application/pdf';
+  return null;
+}
+
+export const UNSUPPORTED_FILE = 'Unsupported image type: only JPEG or PNG photos and PDF files can be uploaded.';
+
+/**
+ * Labels a tablet or browser gives a file it has not typed. Android pickers
+ * send PDFs from Downloads or Drive this way. The bytes then decide.
+ */
+const UNTYPED = new Set(['', 'application/octet-stream', 'binary/octet-stream', 'application/x-download', 'application/force-download']);
+
+/**
+ * The type to store the upload as, or a 400 that says what to do instead. A
+ * file declared as a type the record does not take (GIF, WebP, SVG, HEIC) is
+ * refused for that; anything else must actually be a JPEG, PNG or PDF.
+ */
+export function uploadType(declared: string, bytes: Buffer) {
+  const label = declared.toLowerCase().split(';')[0]!.trim();
+  if (label === 'image/heic' || label === 'image/heif') {
+    throw badRequest('HEIC photos cannot be uploaded. On iPad, set Settings › Camera › Formats to "Most Compatible", or share the photo as a JPEG.');
+  }
+  if (!UNTYPED.has(label) && !(ALLOWED_IMAGE_MIME_TYPES as readonly string[]).includes(label)) throw badRequest(UNSUPPORTED_FILE);
+  const actual = detectType(bytes);
+  if (!actual) throw badRequest(UNSUPPORTED_FILE);
+  return actual;
+}
+
 export async function prepareUpload(file: Buffer, mime: string) {
   if (mime === 'image/jpeg') return jpeg(file);
   if (mime === 'image/png') return png(file);
-  if (mime !== 'application/pdf' || file.toString('ascii', 0, 5) !== '%PDF-') throw invalid();
+  if (mime !== 'application/pdf' || !file.subarray(0, 1024).includes('%PDF-')) throw invalid();
   try {
     // Preserve referrals, including their signatures and clinically relevant provenance.
     await PDFDocument.load(file, { updateMetadata: false, ignoreEncryption: true });

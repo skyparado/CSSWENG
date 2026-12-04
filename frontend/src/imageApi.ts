@@ -71,13 +71,24 @@ async function request<T>(
   body?: unknown,
 ): Promise<T> {
   const isForm = body instanceof FormData;
-  const res = await fetch(path, {
-    method,
-    credentials: 'include',
-    // FormData sets its own multipart boundary, so leave the header off.
-    headers: body === undefined || isForm ? undefined : { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
-  });
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method,
+      credentials: 'include',
+      // FormData sets its own multipart boundary, so leave the header off.
+      headers: body === undefined || isForm ? undefined : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
+    });
+  } catch {
+    // fetch only throws when no response came back at all. The browser's own
+    // "Failed to fetch" says nothing a doctor can act on.
+    throw new Error(
+      isForm
+        ? 'The upload did not reach the server. Check the Wi-Fi connection and try again.'
+        : 'Could not reach the server. Check the Wi-Fi connection and try again.',
+    );
+  }
 
   if (res.ok) notifyApiActivity();
 
@@ -121,9 +132,9 @@ export const imageApi = {
   templateUrl: (type: EyeTemplate, context: ImageContext) => `/api/clinical-images/templates/${type}?${query(context)}`,
   commit: (input: ImageContext & { templateType: EyeTemplate; commitKey: string; konvaData: AnnotationData }) =>
     request<ClinicalImage>('POST', '/api/clinical-images/templates', input),
-  upload: (input: ImageContext & { file: File; caption?: string; appointmentId?: string; walkInKey?: string }) => {
+  upload: (input: ImageContext & { file: Blob; fileName: string; caption?: string; appointmentId?: string; walkInKey?: string }) => {
     const form = new FormData();
-    form.append('file', input.file);
+    form.append('file', input.file, input.fileName);
     for (const key of ['patientId', 'visitId', 'caption', 'appointmentId', 'walkInKey'] as const) {
       const value = input[key];
       if (value) form.append(key, value);

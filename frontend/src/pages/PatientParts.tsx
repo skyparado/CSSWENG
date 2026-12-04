@@ -48,10 +48,13 @@ export function PatientHeader({ patient, extra, children }: { patient: PatientDe
 
 /** Allergy banner shown on every clinical screen. */
 export function AllergyBanner({ allergies }: { allergies: Allergy[] }) {
-  if (allergies.length === 0) return <p className="notice">No known allergies recorded.</p>;
+  if (allergies.length === 0) return <p className="notice quiet">No known allergies recorded.</p>;
   return (
     <p className="alert allergy" role="alert">
-      <span aria-hidden>⚠ </span>ALLERGY: {allergyText(allergies)}
+      <span className="allergy-icon" aria-hidden>⚠</span>
+      <span>
+        <strong>ALLERGY:</strong> {allergyText(allergies)}
+      </span>
     </p>
   );
 }

@@ -150,6 +150,7 @@ export default function Documents() {
       {signing && (
         <SignDialog
           title="Sign document"
+          requireSignatureImage
           onClose={() => setSigning(undefined)}
           onSign={(password) =>
             api.signDocument(signing, password).then(() => {

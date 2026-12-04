@@ -1,5 +1,8 @@
 import { randomId } from '../randomId';
 import { eyeTemplateLabels, type EyeTemplate } from '@clinic/schemas';
+import { api } from '../api';
+import { clinicalApi, fullName } from '../clinicalApi';
+import { Crumbs } from './PatientParts';
 import { imagesPath } from '../imageApi';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { Arrow, Ellipse, Image as KonvaImage, Layer, Line, Stage, Text } from 'react-konva';
@@ -19,8 +22,8 @@ import {
   ellipseFromCorners,
   emptyHistory,
   historyReducer,
+  markLook,
   MAX_ZOOM,
-  outlineFor,
   translate,
   withIds,
   withoutIds,
@@ -72,6 +75,10 @@ const TOOLS: { value: Tool; label: string }[] = [
   { value: 'erase', label: 'Erase' },
 ];
 
+const ZOOM_HINT = 'Pinch with two fingers, or use the zoom buttons, to look closer.';
+
+const SAVED_NOTICE_KEY = 'annotator-saved-notice';
+
 const UNSAVED_WARNING = 'You have marks that are not saved. Leave without saving them?';
 
 type Point = { x: number; y: number };
@@ -89,8 +96,19 @@ export default function ImageAnnotator({
   const [bitmap, setBitmap] = useState<HTMLImageElement | null>(null);
   const [layers, setLayers] = useState<ImageAnnotation[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  // A new diagram's first save reopens this screen under the image's own
+  // address, so its confirmation is handed over through sessionStorage.
+  const [notice, setNotice] = useState<string | null>(() => sessionStorage.getItem(SAVED_NOTICE_KEY));
+  // Removed after render, not in the initializer, which React may run twice.
+  useEffect(() => sessionStorage.removeItem(SAVED_NOTICE_KEY), []);
   const [busy, setBusy] = useState(false);
+  const [patientName, setPatientName] = useState<string>();
+  // A signed consultation's drawings can be looked at, not changed; the
+  // server refuses the save, so the screen does not offer it.
+  const [visitSigned, setVisitSigned] = useState(false);
+  const readOnly = visitSigned;
+  const [showMarks, setShowMarks] = useState(true);
+  const canDraw = !readOnly && showMarks;
 
   const [tool, setTool] = useState<Tool>('pen');
   const [color, setColor] = useState(COLORS[0]!.value);
@@ -193,6 +211,10 @@ export default function ImageAnnotator({
     }
 
     void load();
+    api.patient(patientId).then(p => { if (!cancelled) setPatientName(fullName(p)); }, () => undefined);
+    if (visitId) {
+      clinicalApi.encounter(visitId).then(v => { if (!cancelled) setVisitSigned(v.status === 'SIGNED'); }, () => undefined);
+    }
     return () => {
       cancelled = true;
     };
@@ -340,6 +362,10 @@ export default function ImageAnnotator({
       }
       if (pinch.current) return;
     }
+
+    // Looking only: a signed record, or the drawing hidden to see the photo.
+    // Pinch zoom above still works.
+    if (!canDraw) return;
 
     // Already drawing. A stylus taking over from a stroke that a palm started
     // replaces that stroke; any other second pointer is ignored.
@@ -535,7 +561,7 @@ export default function ImageAnnotator({
     const data = layer.konvaData;
     open(Array.isArray(data?.shapes) ? data.shapes : []);
     setBasedOn(layer.version);
-    setNotice(`Showing version ${layer.version}. Saving will add a new version.`);
+    setNotice(readOnly ? `Showing version ${layer.version}.` : `Showing version ${layer.version}. Saving will add a new version.`);
   }
 
   async function save() {
@@ -560,6 +586,7 @@ export default function ImageAnnotator({
       if (templateType) {
         const created = await imageApi.commit({ ...context, templateType, commitKey, konvaData: data });
         setBaseline(saved);
+        sessionStorage.setItem(SAVED_NOTICE_KEY, 'Saved as version 1. The diagram is now in this consultation’s images.');
         window.location.replace('#' + imagesPath(patientId, visitId, created.id));
         return;
       }
@@ -567,6 +594,7 @@ export default function ImageAnnotator({
       setLayers(previous => [layer, ...previous]);
       setBasedOn(layer.version);
       setBaseline(saved);
+      setError(null);
       setNotice(`Saved as version ${layer.version}. The image itself is unchanged.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save the drawing.');
@@ -583,6 +611,8 @@ export default function ImageAnnotator({
       const target = e.target as HTMLElement | null;
       // Typing in a text box keeps the browser's own undo and delete.
       if (target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+      // Nothing to undo or delete while the drawing is view-only or hidden.
+      if (!canDraw) return;
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
       if (mod && key === 'z') {
@@ -601,13 +631,13 @@ export default function ImageAnnotator({
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selectedId]);
+  }, [selectedId, canDraw]);
 
   /* ----------------------------- Render ----------------------------------- */
 
   const picking = tool === 'move' || tool === 'erase' || tool === 'text';
   const hitWidth = (width: number) => Math.max(width, HIT_SIZE / drawScale);
-  const draggable = (shape: Drawn) => tool === 'move' || (tool === 'text' && shape.kind === 'text');
+  const draggable = (shape: Drawn) => canDraw && (tool === 'move' || (tool === 'text' && shape.kind === 'text'));
   const highlight = (shape: Drawn) =>
     shape.id === selectedId
       ? {
@@ -627,22 +657,39 @@ export default function ImageAnnotator({
           ? 'Type the text, then tap the image to place it. Tap a label to edit it, or drag it.'
           : tool === 'circle'
             ? 'Drag across the area to circle it.'
-            : 'Pinch with two fingers, or use the zoom buttons, to look closer.';
+            : ZOOM_HINT;
+
+  const title = templateType ? eyeTemplateLabels[templateType] : image?.caption || image?.fileName || 'Image';
+  const consultation = visitId ? `#/patients/${patientId}/visits/${visitId}` : undefined;
 
   return (
     <>
-      <p className="crumbs">
-        <a href={'#' + imagesPath(patientId, visitId)}>Clinical Images</a> / Draw
-      </p>
+      <Crumbs
+        items={[
+          { label: 'Patients', href: '#/patients' },
+          { label: patientName ?? 'Patient', href: `#/patients/${patientId}` },
+          ...(consultation ? [{ label: 'Consultation', href: consultation }] : []),
+          { label: 'Clinical Images', href: '#' + imagesPath(patientId, visitId) },
+          { label: readOnly ? 'View' : 'Draw' },
+        ]}
+      />
 
-      <h1>{templateType ? eyeTemplateLabels[templateType] : image?.caption || image?.fileName || 'Image'}</h1>
+      <div className="row between annotate-head">
+        <h1>{title}</h1>
+        {consultation && (
+          <a className="btn" href={consultation}>
+            Back to consultation
+          </a>
+        )}
+      </div>
       <p className="muted">
-        Drawings save as a new layer. The uploaded image is never overwritten,
-        so every earlier version stays available.
+        {readOnly
+          ? 'This consultation is signed, so the drawing can be viewed but not changed.'
+          : 'Each save keeps a new version of the drawing. The original image is never changed.'}
       </p>
 
       {error && (
-        <p className="error" role="alert">
+        <p className="error-box" role="alert">
           {error}
         </p>
       )}
@@ -653,6 +700,7 @@ export default function ImageAnnotator({
       )}
 
       <div className="annotate-toolbar card">
+        {!readOnly && <>
         <fieldset className="plain">
           <legend className="label">Tool</legend>
           <div className="seg" role="radiogroup" aria-label="Tool">
@@ -754,6 +802,7 @@ export default function ImageAnnotator({
             </div>
           </fieldset>
         )}
+        </>}
 
         <fieldset className="plain">
           <legend className="label">
@@ -772,7 +821,15 @@ export default function ImageAnnotator({
           </div>
         </fieldset>
 
-        <div className="row end grow">
+        <fieldset className="plain">
+          <legend className="label">View</legend>
+          <label className="check toggle">
+            <input type="checkbox" checked={showMarks} onChange={e => { setShowMarks(e.target.checked); setSelectedId(null); }} />
+            Show drawing
+          </label>
+        </fieldset>
+
+        {!readOnly && <div className="row end grow">
           <button type="button" onClick={undo} disabled={!canUndo(history)} title="Ctrl+Z">
             Undo
           </button>
@@ -800,11 +857,11 @@ export default function ImageAnnotator({
             }}
             onClick={e => { if (e.detail === 0 || !savedOnTouch.current) void save(); }}
           >
-            {busy ? 'Saving...' : 'Save as new layer'}
+            {busy ? 'Saving...' : 'Save drawing'}
           </button>
-        </div>
+        </div>}
         <p className="muted small annotate-hint">
-          {hint}
+          {readOnly ? ZOOM_HINT : !showMarks ? 'The drawing is hidden. Turn on Show drawing to see or change it.' : hint}
           {dirty && <strong> Unsaved changes.</strong>}
         </p>
       </div>
@@ -823,7 +880,7 @@ export default function ImageAnnotator({
             scaleY={drawScale}
             x={pan.x}
             y={pan.y}
-            draggable={tool === 'move' && zoom > 1}
+            draggable={(tool === 'move' || !canDraw) && zoom > 1}
             dragBoundFunc={pos => clampPan(pos, view, zoom)}
             onDragMove={e => { if (e.target === e.target.getStage()) setPan(e.target.position()); }}
             onDragEnd={e => { if (e.target === e.target.getStage()) setPan(e.target.position()); }}
@@ -837,7 +894,7 @@ export default function ImageAnnotator({
             <Layer listening={false}>
               <KonvaImage image={bitmap} />
             </Layer>
-            <Layer listening={picking}>
+            <Layer listening={picking && canDraw} visible={showMarks}>
               {shapes.map((shape) => {
                 const common = {
                   id: shape.id,
@@ -846,71 +903,21 @@ export default function ImageAnnotator({
                   onDragEnd: (e: Konva.KonvaEventObject<DragEvent>) => dragEnd(e, shape),
                   ...highlight(shape),
                 };
-                if (shape.kind === 'pen') {
-                  return (
-                    <Line
-                      key={shape.id}
-                      {...common}
-                      points={shape.points}
-                      stroke={shape.color}
-                      strokeWidth={shape.width}
-                      hitStrokeWidth={hitWidth(shape.width)}
-                      lineCap="round"
-                      lineJoin="round"
-                      tension={0.4}
-                    />
-                  );
+                // How the mark looks comes from markLook, shared with the
+                // Clinical Images "Open" view; hit areas are for picking it here.
+                const look = markLook(shape);
+                if (look.node === 'Line') {
+                  return <Line key={shape.id} {...common} {...look.attrs} hitStrokeWidth={hitWidth(look.attrs.strokeWidth)} />;
                 }
-                if (shape.kind === 'arrow') {
-                  return (
-                    <Arrow
-                      key={shape.id}
-                      {...common}
-                      points={shape.points}
-                      stroke={shape.color}
-                      fill={shape.color}
-                      strokeWidth={shape.width}
-                      hitStrokeWidth={hitWidth(shape.width)}
-                      pointerLength={shape.width * 3}
-                      pointerWidth={shape.width * 3}
-                    />
-                  );
+                if (look.node === 'Arrow') {
+                  return <Arrow key={shape.id} {...common} {...look.attrs} hitStrokeWidth={hitWidth(look.attrs.strokeWidth)} />;
                 }
-                if (shape.kind === 'circle') {
-                  return (
-                    <Ellipse
-                      key={shape.id}
-                      {...common}
-                      x={shape.x}
-                      y={shape.y}
-                      radiusX={shape.radiusX}
-                      radiusY={shape.radiusY}
-                      stroke={shape.color}
-                      strokeWidth={shape.width}
-                      hitStrokeWidth={hitWidth(shape.width)}
-                      // Only the ring picks the mark, so a circle around a
-                      // label does not hide the label from a tap.
-                      fillEnabled={false}
-                    />
-                  );
+                if (look.node === 'Ellipse') {
+                  // Only the ring picks the mark, so a circle around a label
+                  // does not hide the label from a tap.
+                  return <Ellipse key={shape.id} {...common} {...look.attrs} hitStrokeWidth={hitWidth(look.attrs.strokeWidth)} />;
                 }
-                return (
-                  <Text
-                    key={shape.id}
-                    {...common}
-                    x={shape.x}
-                    y={shape.y}
-                    text={shape.text}
-                    fill={shape.color}
-                    fontSize={shape.fontSize}
-                    fontStyle="bold"
-                    // An outline in the opposite shade keeps it readable over
-                    // light and dark parts of the photo.
-                    stroke={outlineFor(shape.color)}
-                    strokeWidth={Math.max(1, shape.fontSize / 10)}
-                    fillAfterStrokeEnabled
-                  />
-                );
+                return <Text key={shape.id} {...common} {...look.attrs} />;
               })}
             </Layer>
           </Stage>
@@ -919,7 +926,7 @@ export default function ImageAnnotator({
 
       </div>
       <section className="card">
-        <h2>Saved layers</h2>
+        <h2>Saved versions</h2>
         {layers.length === 0 ? (
           <p className="muted">No drawings saved for this image yet.</p>
         ) : (
@@ -933,7 +940,7 @@ export default function ImageAnnotator({
                 >
                   Version {layer.version}
                   <small className="muted">
-                    {new Date(layer.createdAt).toLocaleString()}
+                    {new Date(layer.createdAt).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' })}
                   </small>
                 </button>
               </li>

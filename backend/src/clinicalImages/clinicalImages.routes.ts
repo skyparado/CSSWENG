@@ -6,14 +6,13 @@ import {
   imageListQuerySchema,
   annotationSaveSchema, drawingSchema, eyeTemplateSchema, templateCommitSchema, imageContextSchema,
   idParamSchema,
-  ALLOWED_IMAGE_MIME_TYPES,
   MAX_IMAGE_SIZE_BYTES,
 } from '@clinic/schemas';
 import { asyncHandler, badRequest, validate } from '../http.js';
 import { requireAuth, requireDoctor } from '../auth/middleware.js';
 import { changeImage, commitTemplate, createImage, getImage, listAnnotations, listImages, selectTemplate } from './clinicalImages.service.js';
 import { getObject, presignedGetUrl } from './s3Client.js';
-import { prepareUpload } from './prepareUpload.js';
+import { prepareUpload, uploadType } from './prepareUpload.js';
 export const clinicalImagesRouter = Router();
 
 /*
@@ -33,19 +32,21 @@ function actor(req: Request) {
 
 /* ------------------------------- Upload ---------------------------------- */
 
-/** multer stores the file in memory so we can stream it straight to S3. */
+/**
+ * multer stores the file in memory so we can stream it straight to S3.
+ *
+ * Every file is let through here and its type is decided from its bytes in
+ * the handler (uploadType). Tablets often label a PDF or photo
+ * application/octet-stream, so refusing on the declared type turned good
+ * files away, and refusing mid-stream gave the tablet a dropped connection
+ * ("Failed to fetch") instead of a readable message.
+ */
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: MAX_IMAGE_SIZE_BYTES },
-  fileFilter: (_req, file, cb) => {
-    if ((ALLOWED_IMAGE_MIME_TYPES as readonly string[]).includes(file.mimetype)) {
-      cb(null, true);
-    } else {
-      cb(new Error(`Unsupported image type: ${file.mimetype}`));
-    }
-  },
+  limits: { fileSize: MAX_IMAGE_SIZE_BYTES, files: 1 },
 });
 
+const LIMIT_MB = Math.round(MAX_IMAGE_SIZE_BYTES / (1024 * 1024));
 /** Convert multer's unhelpful errors into our standard HttpError shape. */
 function multerErrorHandler(
   err: unknown,
@@ -55,12 +56,12 @@ function multerErrorHandler(
 ): void {
   if (err instanceof multer.MulterError) {
     if (err.code === 'LIMIT_FILE_SIZE') {
-      return next(badRequest(`Image exceeds ${MAX_IMAGE_SIZE_BYTES} bytes`));
+      return next(badRequest(`The file is larger than ${LIMIT_MB} MB. Choose a smaller file.`));
+    }
+    if (err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE') {
+      return next(badRequest('Upload one file at a time.'));
     }
     return next(badRequest(`Upload error: ${err.message}`));
-  }
-  if (err instanceof Error && err.message.startsWith('Unsupported image type')) {
-    return next(badRequest(err.message));
   }
   next(err);
 }
@@ -72,9 +73,11 @@ clinicalImagesRouter.post(
   multerErrorHandler,
   asyncHandler(async (req, res) => {
     if (!req.file) throw badRequest('No file uploaded; use multipart field `file`');
+    if (req.file.size === 0) throw badRequest('The file is empty. Choose it again, or download it to the device first.');
     const metadata = imageUploadMetadataSchema.parse(req.body);
-    const bytes = await prepareUpload(req.file.buffer, req.file.mimetype);
-    const image = await createImage({ ...metadata, bytes, fileName: req.file.originalname, mimeType: req.file.mimetype }, actor(req));
+    const mimeType = uploadType(req.file.mimetype, req.file.buffer);
+    const bytes = await prepareUpload(req.file.buffer, mimeType);
+    const image = await createImage({ ...metadata, bytes, fileName: req.file.originalname, mimeType }, actor(req));
     res.status(201).json(image);
   }),
 );

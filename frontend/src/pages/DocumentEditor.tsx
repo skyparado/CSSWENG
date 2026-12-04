@@ -247,9 +247,12 @@ export default function DocumentEditor() {
         </span>
       </section>
       {(allergies.data?.length ?? 0) > 0 && (
-        <p className="alert" role="alert">
-          ⚠ ALLERGY:{' '}
-          {allergies.data!.map((a) => `${a.allergenName}${a.reaction ? ` (${a.reaction})` : ''}`).join(' · ')}
+        <p className="alert allergy" role="alert">
+          <span className="allergy-icon" aria-hidden>⚠</span>
+          <span>
+            <strong>ALLERGY:</strong>{' '}
+            {allergies.data!.map((a) => `${a.allergenName}${a.reaction ? ` (${a.reaction})` : ''}`).join(' · ')}
+          </span>
         </p>
       )}
 
@@ -367,7 +370,7 @@ export default function DocumentEditor() {
           {signatureUrl ? (
             <img className="sig-img" src={signatureUrl} alt="Your signature" />
           ) : (
-            <p className="muted">No signature uploaded yet. Upload one to sign documents.</p>
+            <p className="muted">No signature image yet. It is only needed to sign; drafts save without it.</p>
           )}
           <input id="signature-file" type="file" accept="image/png,image/jpeg" onChange={(e) => uploadSignature(e.target.files?.[0])} />
         </section>
@@ -393,7 +396,8 @@ export default function DocumentEditor() {
         {error && <span className="error" role="alert">{error}</span>}
         <button onClick={() => go('/documents')}>Cancel</button>
         <button disabled={!ready} onClick={() => void saveDraft()}>Save Draft</button>
-        <button className="primary" disabled={!ready || !signatureUrl} onClick={() => setSigning(true)}>
+        {/* Without a signature image on file, the sign dialog asks for one. */}
+        <button className="primary" disabled={!ready} onClick={() => setSigning(true)}>
           Sign {label}
         </button>
       </div>
@@ -401,6 +405,8 @@ export default function DocumentEditor() {
       {signing && (
         <SignDialog
           title={`Sign ${label.toLowerCase()}`}
+          requireSignatureImage
+          onSignatureAdded={signature.reload}
           onClose={() => setSigning(false)}
           onSign={async (password) => {
             await api.signDocument(await create(), password);

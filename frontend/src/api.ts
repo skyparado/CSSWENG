@@ -380,12 +380,21 @@ export interface MedicationReview {
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const isBlob = body instanceof Blob;
-  const res = await fetch(path, {
-    method,
-    credentials: 'include',
-    headers: body === undefined ? undefined : { 'Content-Type': isBlob ? body.type : 'application/json' },
-    body: body === undefined ? undefined : isBlob ? body : JSON.stringify(body),
-  });
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method,
+      credentials: 'include',
+      headers: body === undefined ? undefined : { 'Content-Type': isBlob ? body.type : 'application/json' },
+      body: body === undefined ? undefined : isBlob ? body : JSON.stringify(body),
+    });
+  } catch {
+    // No response at all (offline, dropped Wi-Fi). The browser's "Failed to
+    // fetch" gives the user nothing to act on.
+    // A plain Error, not ApiError: callers read ApiError as "the server answered" (App.tsx keeps
+    // this device's drafts on a network failure and clears them on a refused session).
+    throw new Error('Could not reach the server. Check the Wi-Fi connection and try again.');
+  }
   if (!res.ok) {
     const data = await res.json().catch(() => null);
     throw new ApiError(

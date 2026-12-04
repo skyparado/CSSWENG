@@ -160,7 +160,8 @@ export async function changeImage(id: string, context: ImageContext, actor: Imag
 }
 
 export async function listAnnotations(id: string, context: ImageContext, latestOnly = false) {
-  await getImage(id, context);
+  // Read-only, like /content: a removed image keeps its drawings viewable.
+  await getImage(id, context, true);
   const rows = await prisma.imageAnnotation.findMany({ where: { clinicalImageId: id }, orderBy: { version: 'desc' }, take: latestOnly ? 1 : undefined });
   return rows.map(annotationDTO);
 }

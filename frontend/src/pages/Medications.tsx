@@ -118,8 +118,11 @@ export default function Medications({ patientId }: { patientId: string }) {
       </section>
 
       {allergies.data.items.length > 0 && (
-        <p className="alert" role="alert" style={{ marginBottom: 16 }}>
-          ⚠ ALLERGY: {allergies.data.items.map((a) => [a.allergenName, a.reaction, a.severity ? SEVERITY_LABEL[a.severity] : 'Severity not recorded'].filter(Boolean).join(' · ')).join(' / ')}
+        <p className="alert allergy" role="alert">
+          <span className="allergy-icon" aria-hidden>⚠</span>
+          <span>
+            <strong>ALLERGY:</strong> {allergies.data.items.map((a) => [a.allergenName, a.reaction, a.severity ? SEVERITY_LABEL[a.severity] : 'Severity not recorded'].filter(Boolean).join(' · ')).join(' / ')}
+          </span>
         </p>
       )}
       {notice && (
@@ -229,7 +232,7 @@ export default function Medications({ patientId }: { patientId: string }) {
             </div>
             {allergies.data.items.length === 0 && <p className="muted">No allergies recorded.</p>}
             {allergies.data.items.map((a) => (
-              <div key={a.id} className="allergy" data-testid="allergy-row">
+              <div key={a.id} className="allergy-row" data-testid="allergy-row">
                 <strong>{a.allergenName}</strong>
                 {a.intakeSessionId && <span className="muted"> · Patient-reported at intake</span>}
                 <br />
