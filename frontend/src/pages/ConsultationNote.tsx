@@ -451,7 +451,7 @@ export default function ConsultationNote({
             </span>
           ) : (
             <span className="muted" aria-live="polite">
-              Draft · {saveState.saving ? 'saving…' : saveState.at ? `saved at ${saveState.at.toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' })}` : 'changes save automatically as you type'}
+              Draft · {saveState.saving ? 'saving…' : saveState.at ? `saved automatically at ${saveState.at.toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' })}` : 'changes save automatically as you type'}
             </span>
           )}
           <div className="muted small footer-note" title={SIGNED_NOTE_HELP}>
